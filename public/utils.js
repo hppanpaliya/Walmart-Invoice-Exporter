@@ -2291,7 +2291,6 @@ const CONSTANTS = {
     COLLECTING: 'Collecting data',
     EXPORT_SUCCESS: 'Export completed successfully!',
     RETRY_PREFIX: 'Retrying order',
-    DELIVERY_LABEL: 'Delivered',
     CART_ICON_TITLE: 'Walmart Invoice Exporter',
     SELECT_ORDERS: 'Orders',
   },
@@ -2466,9 +2465,6 @@ const CONSTANTS = {
     EXPORT_FAIL_DISPLAY: 5000,             // How long to show export failure messages
   },
 
-  // Order Number Regex
-  ORDER_NUMBER_REGEX: /#\s*([\d-]+)/,
-
   // Export Modes
   EXPORT_MODES: {
     SINGLE: 'single',
@@ -2481,10 +2477,10 @@ const CONSTANTS = {
   ORDER_SCHEMA_VERSION: 3,
   // Bump when Walmart invoice extraction changes so saved v3 invoices are
   // re-fetched once instead of being exported forever through the DB fast path.
-  // 8: require cancellation evidence and preserve observed single-method amounts.
-  WALMART_US_EXTRACTION_VERSION: 8,
-  // Canada 4: require cancellation evidence.
-  WALMART_CA_EXTRACTION_VERSION: 4,
+  // 9: separate purchase headings from invoice dates and line statuses.
+  WALMART_US_EXTRACTION_VERSION: 9,
+  // Canada 5: separate purchase headings from invoice dates and line statuses.
+  WALMART_CA_EXTRACTION_VERSION: 5,
 
   // Export file formats
   EXPORT_FORMATS: {
@@ -2591,6 +2587,30 @@ function resolveTimingSetting(spec, rawValue) {
   const value = Number(rawValue);
   if (!Number.isFinite(value)) return spec.defaultMs;
   return Math.min(spec.maxMs, Math.max(spec.minMs, Math.round(value)));
+}
+
+/** A standalone receipt heading can name a purchase date; a dated delivery message is still a status. */
+function walmartReceiptHeadingDate(value) {
+  const match = String(value || '').trim().match(
+    /^([a-z]{3,9}\.?\s+\d{1,2},?\s+\d{4}|\d{4}-\d{2}-\d{2})(?:\s+(?:(?:in[ -]store|online)\s+)?(?:purchase|order))?$/i
+  );
+  if (!match) return '';
+  const date = match[1];
+  const valid = /^\d/.test(date) ? normalizeDashboardDate(date) : parseWalmartTitleDate(date);
+  return valid ? date : '';
+}
+
+function walmartLineStatus(value) {
+  const text = String(value ?? '').trim();
+  return walmartReceiptHeadingDate(text) ? '' : text;
+}
+
+/** Long in-store IDs are valid. A tracking reference elsewhere on a card is not an order identifier. */
+function extractOrderNumberFromText(value) {
+  const text = String(value || '').trim();
+  const match = text.match(/\border\b\s*(?:(?:number|no\.?|id)\s*)?[:#]?\s*(\d[\d-]{8,}\d)\b/i)
+    || text.match(/^#\s*(\d+(?:-\d+)*)$/);
+  return match?.[1] || null;
 }
 
 /**

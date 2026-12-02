@@ -467,6 +467,9 @@
             }
             return forExport({
               ...storedInvoice,
+              orderDate: walmartReceiptHeadingDate(storedInvoice.orderDate) || storedInvoice.orderDate,
+              items: storedInvoice.items.map(item => item && walmartReceiptHeadingDate(item.deliveryStatus)
+                ? { ...item, deliveryStatus: '' } : item),
               extractionWarnings: [
                 ...(Array.isArray(storedInvoice.extractionWarnings) ? storedInvoice.extractionWarnings : []),
                 'Walmart could not refresh this saved invoice, so older saved data was exported',

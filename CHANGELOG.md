@@ -1,5 +1,9 @@
 # Changelog
 
+## [9.0.1] - December 2, 2026
+
+- Fix #22: in-store purchase headings now export as plain order dates. Delivery status uses an observed status or stays blank. Unrelated tracking references are ignored, and long in-store order numbers stay intact. Previously saved US and Canadian invoices refresh on their next export, which may take longer.
+
 ## [9.0] - December 1, 2026
 
 - Dashboard → Exports adds date-filtered business workbooks, a payment-method reconciliation CSV and one ZIP of individual PDF receipts. Business markings are stored on-device per purchased line. Unknown payment amounts stay blank and carry a review reason.

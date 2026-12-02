@@ -24,7 +24,7 @@ const ORDER_NUMBER = '200010000000042';
 function sampleInvoice(overrides = {}) {
   return {
     schemaVersion: 3,
-    walmartExtractionVersion: 8,
+    walmartExtractionVersion: 9,
     orderNumber: ORDER_NUMBER,
     orderTotal: '$28.11',
     orderDate: '2026-06-01T00:00:00.000Z',
@@ -633,4 +633,18 @@ test('collection stopped early: the notice says what happened, what was kept, an
   assert.match(incomplete, /stopped early on page 2/);
   assert.match(incomplete, /1 order was collected and kept/);
   assert.doesNotMatch(incomplete, /human/);
+});
+
+test('#22: an offline stale fallback cleans date headings without changing the saved record', async () => {
+  const s = loadDownloadSandbox();
+  const db = evalIn(s, 'OrderDb');
+  const heading = 'Jun 18, 2026 purchase';
+  await db.putInvoice(ORDER_NUMBER, sampleInvoice({ walmartExtractionVersion: 8, orderDate: heading,
+    items: [{ productName: 'Synthetic paper', price: '$3.00', quantity: '1', deliveryStatus: heading }] }));
+  mockInvoiceResponses(s, () => null);
+  const invoice = await fetchOrderData(s, ORDER_NUMBER, FETCH_OPTIONS);
+  assert.equal(invoice.orderDate, 'Jun 18, 2026');
+  assert.equal(invoice.items[0].deliveryStatus, '');
+  assert.match(invoice.extractionWarnings.join(' '), /could not refresh/);
+  assert.equal((await db.getOrder(ORDER_NUMBER)).invoice.items[0].deliveryStatus, heading);
 });

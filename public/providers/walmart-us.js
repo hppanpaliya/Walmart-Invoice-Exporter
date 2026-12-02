@@ -195,7 +195,7 @@ const PurchaseHistoryDataSource = (() => {
       const statusParts = Array.isArray(group?.status?.message?.parts)
         ? group.status.message.parts
         : [];
-      const statusText = cleanText(statusParts.map((part) => part?.text || "").join(" "));
+      const statusText = walmartLineStatus(cleanText(statusParts.map((part) => part?.text || "").join(" ")));
       if (statusText && !statusTexts.includes(statusText)) {
         statusTexts.push(statusText);
       }
@@ -221,7 +221,7 @@ const PurchaseHistoryDataSource = (() => {
       orderNumber: normalizedOrderNumber,
       // Years-old orders omit orderDate from the payload; their title
       // ("Jun 15, 2022 order") still carries the full date Walmart shows.
-      orderDate: order?.orderDate || parseWalmartTitleDate(order?.title || order?.shortTitle || "") || "",
+      orderDate: walmartReceiptHeadingDate(order?.orderDate) || order?.orderDate || parseWalmartTitleDate(order?.title || order?.shortTitle || "") || "",
       // Full ISO timestamp per delivery group (live-verified 2026-07) —
       // the "Delivered on …" date Walmart shows. Kept as a fallback date
       // source for orders whose orderDate/title yield nothing.
@@ -960,10 +960,10 @@ function extractPrintItem(item) {
     item.querySelector(SELECTORS.PRINT_ITEM_NAME)?.textContent
   );
 
-  const deliveryStatus = cleanText(
+  const deliveryStatus = walmartLineStatus(cleanText(
     item.querySelector('.print-bill-type')?.textContent ||
     item.querySelector(SELECTORS.PRINT_BILL_TYPE)?.textContent
-  ) || CONSTANTS.TEXT.DELIVERY_LABEL;
+  ));
 
   // Walmart renders "Qty 2" — extract the number so quantities compare
   // equal to the payload's numeric quantity in the item merge.
@@ -1071,7 +1071,7 @@ function extractRedesignedInvoiceItems() {
     return [{
       productName, quantity, price,
       productLink: href ? new URL(href, window.location.origin).href : 'N/A',
-      deliveryStatus: cleanText(tile.closest('[data-testid="orderInfoCard"]')?.querySelector('h2')?.textContent || ''),
+      deliveryStatus: walmartLineStatus(cleanText(tile.closest('[data-testid="orderInfoCard"]')?.querySelector('h2')?.textContent || '')),
     }];
   });
 }
@@ -1580,7 +1580,9 @@ function collectItemsFromNextDataGroups(groups, pushItem, pushUnfulfilled) {
   let usedCategories = false;
 
   groups.forEach((group) => {
-    const groupStatus = extractTextFromNextData(group?.status?.message) || extractTextFromNextData(group?.status);
+    const message = extractTextFromNextData(group?.status?.message) || extractTextFromNextData(group?.status);
+    const statusType = cleanText(group?.status?.statusType).toLowerCase().replace(/_/g, ' ');
+    const groupStatus = walmartLineStatus(message) || statusType.charAt(0).toUpperCase() + statusType.slice(1);
 
     // Charged-truth traversal. The flat group.items list is the ORDERED view:
     // it still contains UNAVAILABLE items (listed but never charged), so
@@ -1792,7 +1794,7 @@ function extractItemsFromNextData(orderNode) {
     items.push({
       productName,
       productLink,
-      deliveryStatus: cleanText(groupStatus) || CONSTANTS.TEXT.DELIVERY_LABEL,
+      deliveryStatus: groupStatus,
       quantity,
       price,
       thumbnailUrl,
@@ -1860,14 +1862,17 @@ function mergeOrderItems(domItems, nextDataItems) {
   // single DOM garbage copy of a payload item is still discarded.
   const mergedItems = [...payloadItems];
   const remaining = new Map();
+  const ambiguousStatus = new Set();
   payloadItems.forEach((item) => {
     const key = itemKey(item);
+    if (remaining.has(key)) ambiguousStatus.add(key);
     remaining.set(key, (remaining.get(key) || 0) + 1);
   });
   const scrapedByKey = new Map();
 
   scrapedItems.forEach((item) => {
     const key = itemKey(item);
+    if (scrapedByKey.has(key)) ambiguousStatus.add(key);
     const available = remaining.get(key) || 0;
     if (available > 0) {
       remaining.set(key, available - 1);
@@ -1884,8 +1889,12 @@ function mergeOrderItems(domItems, nextDataItems) {
   // Backfill fields the payload sometimes lacks from the matched DOM copy —
   // including the price, which the payload occasionally omits.
   mergedItems.forEach((item) => {
-    const match = scrapedByKey.get(itemKey(item));
+    const key = itemKey(item);
+    const match = scrapedByKey.get(key);
     if (!match) return;
+    if (!item.deliveryStatus && match.deliveryStatus && !ambiguousStatus.has(key)) {
+      item.deliveryStatus = match.deliveryStatus;
+    }
     if ((!item.productLink || item.productLink === 'N/A') && match.productLink && match.productLink !== 'N/A') {
       item.productLink = match.productLink;
     }
@@ -1944,8 +1953,8 @@ function extractOrderDataFromNextData(providedOrderNode) {
     walmartExtractionVersion: CONSTANTS.WALMART_US_EXTRACTION_VERSION,
     orderNumber: normalizeOrderNumberValue(orderNode?.id || orderNode?.displayId),
     orderDate:
-      formatOrderDateFromIsoString(orderNode?.orderDate) ||
-      cleanText(orderNode?.shortTitle || orderNode?.title).replace(/order/i, '').trim(),
+      formatOrderDateFromIsoString(walmartReceiptHeadingDate(orderNode?.orderDate) || orderNode?.orderDate) ||
+      walmartReceiptHeadingDate(orderNode?.shortTitle) || walmartReceiptHeadingDate(orderNode?.title),
     orderType: cleanText(orderNode?.type || ''),
     isInStore: Boolean(orderNode?.isInStore),
     orderSubtotal: cleanText(priceDetails?.subTotal?.displayValue || ''),
@@ -2391,14 +2400,8 @@ function scrapeOrderData() {
     for (const selector of selectors) {
       const element = document.querySelector(selector);
       if (element) {
-        const text = element.textContent;
-        const match = text.match(CONSTANTS.ORDER_NUMBER_REGEX);
-        if (match) {
-          const normalized = normalizeOrderNumberValue(match[1]);
-          if (normalized) {
-            return normalized;
-          }
-        }
+        const normalized = normalizeOrderNumberValue(extractOrderNumberFromText(element.textContent));
+        if (normalized) return normalized;
       }
     }
 
@@ -2416,11 +2419,8 @@ function scrapeOrderData() {
 
   // Extract order metadata
   const orderNumber = findOrderNumber() || nextDataOrder?.orderNumber || null;
-  let orderDate = document.querySelector(SELECTORS.ORDER_DATE)?.innerText || '';
-  orderDate = orderDate.replace("order", "").trim();
-  if (!orderDate) {
-    orderDate = cleanText(nextDataOrder?.orderDate || '');
-  }
+  const printedDate = cleanText(document.querySelector(SELECTORS.ORDER_DATE)?.innerText || '');
+  const orderDate = walmartReceiptHeadingDate(printedDate) || nextDataOrder?.orderDate || printedDate;
 
   // ----- Extract order totals and fee breakdown -----
   const paymentSection = document.querySelector('.print-bill-payment-section') || document;
@@ -2605,13 +2605,12 @@ function scrapeOrderData() {
     nextDataOrder
   );
   const resolvedOrderNumber = orderNumber || nextDataOrder?.orderNumber || null;
-  const resolvedOrderDate = orderDate || cleanText(nextDataOrder?.orderDate || '');
 
   return {
     schemaVersion: CONSTANTS.ORDER_SCHEMA_VERSION,
     walmartExtractionVersion: CONSTANTS.WALMART_US_EXTRACTION_VERSION,
     orderNumber: resolvedOrderNumber,
-    orderDate: resolvedOrderDate,
+    orderDate,
     orderType: cleanText(nextDataOrder?.orderType || ''),
     isInStore: Boolean(nextDataOrder?.isInStore),
     orderSubtotal,
@@ -2713,18 +2712,6 @@ function computeExtractionWarnings(data) {
   }
 
   return warnings;
-}
-
-function extractOrderNumberFromText(text) {
-  if (!text) return null;
-
-  // A card can contain unrelated long identifiers (tracking references,
-  // fulfillment IDs, etc.). Only accept a number tied to an explicit order
-  // label or hash marker; treating the first long digit run as an order ID
-  // corrupts both the CSV's order number and the neighboring date/status
-  // fields on cards whose layout differs from the standard one (#22).
-  const match = String(text).match(/(?:\border(?:\s*(?:number|no\.?))?\s*[:#]?\s*|#\s*)([\d][\d-]{9,})/i);
-  return match?.[1] || null;
 }
 
 function getOrderCardTitle(card) {

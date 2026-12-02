@@ -4,6 +4,7 @@ import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { loadSandbox, evalIn, toPlain } from './helpers/sandbox';
+import { captureDownloads, blobText } from './helpers/capture-downloads';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -483,3 +484,39 @@ test('redesigned detail payload never borrows an unrelated order summary', () =>
   const sandbox = loadSandbox({ nextData, url: 'https://www.walmart.com/orders/200010000000042' });
   assert.equal(sandbox.extractOrderDataFromNextData(), null);
 });
+
+for (const [site, host] of [['us', 'www.walmart.com'], ['ca', 'www.walmart.ca']]) {
+  test(`#22: ${site} purchase headings cannot become CSV delivery statuses`, async () => {
+    const id = '900000000000000000042';
+    const heading = 'Jun 18, 2026 in-store purchase';
+    const order = {
+      id, shortTitle: heading, isInStore: true, priceDetails: { grandTotal: { displayValue: '$6.00' } },
+      groups_2101: [heading, 'Shopped', 'Delivered on Jun 19, 2026', heading].map((status, index) => ({
+        status: { message: { parts: [{ text: status }] }, ...(index === 3 ? { statusType: 'PICKED_UP' } : {}) },
+        categories: [{ type: 'REGULAR', items: [{ name: 'Synthetic ' + index, quantity: 1,
+          priceInfo: { linePrice: { displayValue: '$2.00' } } }] }],
+      })),
+    };
+    const s = loadSandbox({ nextData: { props: { pageProps: { initialData: { data: { order } } } } },
+      url: `https://${host}/orders/${id}?storePurchase=true`,
+      scripts: ['utils.js', 'providers/base.js', 'providers/registry.js', `providers/walmart-${site}.js`] });
+    const provider = evalIn(s, site === 'us' ? 'WalmartUsProvider' : 'WalmartCaProvider');
+    const query = s.document.querySelector.bind(s.document);
+    s.document.querySelector = selector => selector === '.print-bill-date' ? { innerText: heading } : query(selector);
+    const invoice = await provider.scrapeOrder({});
+    s.delay = async () => {};
+    const downloads = captureDownloads(s);
+    await s.convertOrdersToCsv([invoice]);
+    const rows = blobText(downloads[1].blob).split(/\r?\n/);
+    assert.ok(rows[1].startsWith(id + ',"Jun 18, 2026",Synthetic 0,1,2,,'), 'unknown status stays blank');
+    assert.ok(rows[2].startsWith(id + ',"Jun 18, 2026",Synthetic 1,1,2,Shopped,'));
+    assert.ok(rows[3].includes(',"Delivered on Jun 19, 2026",'));
+    assert.ok(rows[4].includes(',Picked up,'));
+    if (site === 'us') {
+      s.PurchaseHistoryDataSource.fetchOrderNodeViaMainWorld = async () => order;
+      const fast = await provider.scrapeOrderById({ orderNumber: id });
+      assert.equal(fast.orderDate, 'Jun 18, 2026');
+      assert.equal(fast.items[0].deliveryStatus, '');
+    }
+  });
+}

@@ -62,6 +62,8 @@ test('DOM fallback only accepts order numbers tied to an explicit order label', 
     null,
     'a long unrelated identifier must not be mistaken for an order number'
   );
+  assert.equal(sandbox.extractOrderNumberFromText('Tracking #99999999999999999999'), null);
+  assert.equal(sandbox.extractOrderNumberFromText('Tracking #99999999999999999999 · Order #123456789012345'), '123456789012345');
   assert.equal(sandbox.extractOrderNumberFromText('Order #200015018437462'), '200015018437462');
   assert.equal(
     sandbox.extractOrderNumberFromText('Order number: 230100000000000000293'),
