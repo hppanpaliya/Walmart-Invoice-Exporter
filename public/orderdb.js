@@ -142,6 +142,7 @@ const OrderDb = (() => {
           title: additionalFields[orderNumber] || existing?.title || '',
           summary: summaryToStore,
           invoice: existing?.invoice || null,
+          ...(existing?.businessLines?.length ? { businessLines: existing.businessLines } : {}),
           // Which Walmart account this order belongs to (null = untagged legacy).
           // A known key always wins; never blank out an existing tag.
           accountKey: accountKey || existing?.accountKey || null,
@@ -165,7 +166,10 @@ const OrderDb = (() => {
     const now = Date.now();
     return withStore('readwrite', async (store) => {
       const existing = (await requestToPromise(store.get([provider, orderNumber]))) || null;
+      const marked = new Set(existing?.businessLines || []);
+      const businessLines = marked.size ? purchaseLines(invoice).map(line => line.key).filter(key => marked.has(key)) : [];
       store.put({
+        ...(businessLines.length ? { businessLines } : {}),
         provider,
         orderNumber,
         // Keep the summary's ISO date when we have it; otherwise take the
@@ -186,6 +190,22 @@ const OrderDb = (() => {
    * @param {string} [provider] - provider partition (defaults to WALMART_US)
    * @returns {Promise<Object|null>} one record
    */
+  async function setBusinessLine(record, key, business) {
+    return withStore('readwrite', async store => {
+      const saved = await requestToPromise(store.get([record.provider, record.orderNumber]));
+      if (!saved || saved.accountKey !== record.accountKey || !purchaseLines(saved.invoice).some(line => line.key === key)) {
+        throw new Error('This invoice changed. Reopen it and try again.');
+      }
+      const marked = new Set(saved.businessLines || []);
+      if (business) marked.add(key);
+      else marked.delete(key);
+      if (marked.size) saved.businessLines = [...marked];
+      else delete saved.businessLines;
+      await requestToPromise(store.put(saved));
+      return [...marked];
+    });
+  }
+
   function getOrder(orderNumber, provider = DEFAULT_PROVIDER) {
     return withStore('readonly', (store) => requestToPromise(store.get([provider, orderNumber])));
   }
@@ -421,6 +441,7 @@ const OrderDb = (() => {
   return {
     putSummaries,
     putInvoice,
+    setBusinessLine,
     getOrder,
     getAllOrders,
     getKnownOrderNumbers,

@@ -756,6 +756,18 @@ const ITEM_EXPORT_COLUMNS = [
   { header: 'Budget Category', key: 'budgetCategory', width: 24 },
 ];
 
+/** An occurrence distinguishes identical lines; order changes do not relabel unrelated items. */
+function purchaseLines(invoice) {
+  const counts = new Map();
+  return (invoice?.items || []).map(item => {
+    const identity = JSON.stringify([item.usItemId || '', item.productName, String(item.quantity ?? ''),
+      String(item.price ?? ''), item.fulfillment || '']);
+    const index = counts.get(identity) || 0;
+    counts.set(identity, index + 1);
+    return { item, key: identity + ':' + index };
+  });
+}
+
 function budgetNameKey(name) {
   return 'name:' + String(name || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
     .toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();

@@ -1,0 +1,44 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const Excel = require('exceljs');
+const { launch, clickAndCollectDownloads } = require('./helpers/harness');
+
+test('date-scoped exports preserve business markings and separate order-level amounts', async () => {
+  const { context, panel, extensionId, close } = await launch();
+  try {
+    await panel.evaluate(async () => {
+      const invoice = {
+        schemaVersion: CONSTANTS.ORDER_SCHEMA_VERSION, walmartExtractionVersion: CONSTANTS.WALMART_US_EXTRACTION_VERSION,
+        orderDate: '2026-01-12', orderNumber: '42', orderTotal: '$60.00', tax: '$2.00',
+        items: [{ productName: 'Demo paper', usItemId: '00091', quantity: '2.28', price: '$4.56' },
+          { productName: 'Demo milk', usItemId: '8', quantity: '1', price: '$3.00' }],
+        paymentMethodDetails: [{ brand: 'Visa', amount: '$40.00' }, { brand: 'Gift Card', amount: '$20.00' }],
+      };
+      await OrderDb.putInvoice('42', invoice);
+      await OrderDb.putInvoice('43', { ...invoice, orderNumber: '43', orderDate: '2025-12-01' });
+      await chrome.storage.local.set({ wieCategoryAssignmentsV1: { 'WALMART_US::all-accounts': { 'id:00091': 'office-school' } } });
+    });
+    const page = await context.newPage();
+    await page.goto(`chrome-extension://${extensionId}/dashboard.html#/exports`);
+    await page.locator('[data-nav="exports"]').click();
+    await page.selectOption('#reportPeriod', '2026-01');
+    assert.equal(await page.locator('#expenseOrder option').count(), 1);
+    await page.locator('[data-line="0"]').check();
+    await page.waitForFunction(() => !document.querySelector('#businessWorkbook').disabled);
+    const [download] = await clickAndCollectDownloads(page, '#businessWorkbook', 1);
+    const book = new Excel.Workbook();
+    await book.xlsx.readFile(download.path);
+    const sheet = book.getWorksheet('Business items');
+    assert.equal(sheet.rowCount, 2);
+    assert.deepEqual(sheet.getRow(2).values.slice(1, 8), ['42', '2026-01-12', 'Demo paper', 2.28, 4.56, '00091', 'Office & school']);
+    assert.equal(book.getWorksheet('Order-level amounts').getRow(2).getCell(4).value, 2);
+    await page.reload();
+    await page.locator('[data-nav="exports"]').click();
+    await page.selectOption('#expenseOrder', '42');
+    assert.equal(await page.locator('[data-line="0"]').isChecked(), true);
+  } finally {
+    await close();
+  }
+});

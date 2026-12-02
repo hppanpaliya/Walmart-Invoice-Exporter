@@ -110,3 +110,21 @@ test('a known account tag is never blanked out by a later untagged write', async
   const forB = await OrderDb.getAllOrders('WALMART_US', 'ACCT_B');
   assert.deepEqual(forB.map((r) => r.orderNumber), []);
 });
+
+test('business choices survive a summary refresh and follow the same purchase line', async () => {
+  const s = loadDb();
+  const db = evalIn(s, 'OrderDb');
+  const item = { usItemId: '9', productName: 'Paper', quantity: 1, price: '$4.00' };
+  const other = { productName: 'Coffee', quantity: 1, price: '$3.00' };
+  await db.putInvoice('42', { items: [item, other, item] }, 'WALMART_US', 'a');
+  let record = await db.getOrder('42');
+  const key = s.purchaseLines(record.invoice)[2].key;
+  await db.setBusinessLine(record, key, true);
+  await db.putSummaries({ '42': { orderDate: '2026-01-01' } }, {}, 'WALMART_US', 'a');
+  await db.putInvoice('42', { items: [other, item, item] }, 'WALMART_US', 'a');
+  record = await db.getOrder('42');
+  assert.deepEqual(Array.from(record.businessLines), [key]);
+  await assert.rejects(db.setBusinessLine({ ...record, accountKey: 'b' }, key, false));
+  await db.putInvoice('42', { items: [other] }, 'WALMART_US', 'a');
+  assert.equal((await db.getOrder('42')).businessLines, undefined);
+});

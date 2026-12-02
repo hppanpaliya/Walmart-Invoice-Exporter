@@ -612,3 +612,8 @@ tr.detail-row:hover td { background: var(--surface-2); }
   overflow-wrap: anywhere;
 }
 .mi-sub { color: var(--text-muted); font-size: 12px; margin-top: 2px; }
+
+.expense-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+#viewExports select, #viewExports input[type=date] { max-width: 100%; font: inherit; color: inherit; background: var(--card); }
+.expense-lines { display: grid; gap: 6px; margin: 12px 0; }
+.expense-lines label { overflow-wrap: anywhere; }
