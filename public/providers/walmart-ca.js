@@ -1670,17 +1670,8 @@ function computeExtractionWarnings(data) {
       warnings.push("Order total came back empty");
     }
 
-    // A line price wildly above the order's own total means the price
-    // extraction grabbed the wrong text (seen with legacy DOM scraping).
-    const totalValue = Number(String(data?.orderTotal || "").replace(/[^0-9.-]+/g, "")) || 0;
-    if (totalValue > 0) {
-      const implausible = items.some((item) => {
-        const price = Number(String(item?.price || "").replace(/[^0-9.-]+/g, "")) || 0;
-        return price > totalValue * 2;
-      });
-      if (implausible) {
-        warnings.push("An item price exceeds the order total — price extraction looks wrong");
-      }
+    if (hasImplausibleItemPrice(data, items)) {
+      warnings.push("An item price exceeds the order total — price extraction looks wrong");
     }
 
     if (!data?.orderNumber) {

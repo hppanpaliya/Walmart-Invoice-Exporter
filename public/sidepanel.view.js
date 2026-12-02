@@ -202,6 +202,7 @@
   function isReportableExtractionReason(reason) {
     const value = String(reason || "").trim();
     return !(
+      value === CONSTANTS.TEXT.CHARGE_HISTORY_DIFFERS ||
       /^Split tender across \d+ payment methods/.test(value) ||
       /^Walmart could not refresh this saved invoice/.test(value)
     );
@@ -214,7 +215,7 @@
       const warnings = Array.isArray(entry?.warnings) ? entry.warnings : [];
       return warnings.flatMap((warning) => {
         const reason = friendlyExtractionReason(warning);
-        const key = `${order}\n${reason}`;
+        const key = `${entry?.orderNumber || order}\n${reason}`;
         if (seen.has(key)) return [];
         seen.add(key);
         return [{ order, reason, reportable: isReportableExtractionReason(warning) }];
@@ -223,7 +224,7 @@
   }
 
   function buildExtractionReportUrl(diagnostics) {
-    const details = normalizeExtractionDiagnostics(diagnostics);
+    const details = normalizeExtractionDiagnostics(diagnostics).filter(detail => detail.reportable);
     const manifest = globalThis.chrome?.runtime?.getManifest?.() || {};
     const version = manifest.version || "unknown";
     const browser = globalThis.navigator?.userAgent || "unknown";
@@ -259,23 +260,22 @@
     const details = normalizeExtractionDiagnostics(diagnostics);
     if (details.length === 0) return null;
 
-    const visible = details.slice(0, 5);
+    const visible = details.sort((a, b) => Number(b.reportable) - Number(a.reportable)).slice(0, 5);
     const remaining = details.length - visible.length;
     const detailList = visible
       .map(({ order, reason }) => `<li><strong>${escapeHtml(order)}:</strong> ${escapeHtml(reason)}</li>`)
       .join("");
-    const more = remaining > 0 ? `<li>And ${remaining} more detected problem${remaining === 1 ? "" : "s"}</li>` : "";
+    const more = remaining > 0 ? `<li>And ${remaining} more notice${remaining === 1 ? "" : "s"}</li>` : "";
     // Ask for a report only when something unexpected happened.
     const reportable = details.some((detail) => detail.reportable);
-    const reportUrl = buildExtractionReportUrl(diagnostics);
     const guidance = reportable
-      ? `Your files may still be usable. Please <a href="${escapeHtml(reportUrl)}" target="_blank" rel="noopener noreferrer">send this pre-filled report</a> so we can investigate. Order numbers are masked for privacy.`
-      : `Your files are still usable. Walmart did not provide this information, so there is nothing to report.`;
+      ? `Your files may still be usable. Please <a href="${escapeHtml(buildExtractionReportUrl(diagnostics))}" target="_blank" rel="noopener noreferrer">send this pre-filled report</a> so we can investigate. Order numbers are masked for privacy.`
+      : `Your files are still usable. There is nothing to report.`;
 
     return {
       variant: reportable ? "warning" : "info",
       message:
-        `<strong>${reportable ? "Some invoice information needs attention." : "Some invoice information was not available from Walmart."}</strong>` +
+        `<strong>${reportable ? "Some invoice information needs attention." : "A note about your invoice data."}</strong>` +
         `<ul>${detailList}${more}</ul>` +
         guidance,
       dismissible: true,

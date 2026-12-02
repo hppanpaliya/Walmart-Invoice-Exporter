@@ -26,7 +26,7 @@ test('extractOrderDataFromNextData pulls identity and money fields from the payl
   assert.equal(order.refund, '$3.98');
   assert.equal(order.donations, '$1.00');
   assert.equal(order.barcodeImageUrl, 'https://receipts-query.edge.walmart.com/barcode?data=sanitized');
-  assert.equal(order.walmartExtractionVersion, 6);
+  assert.equal(order.walmartExtractionVersion, 7);
 });
 
 test('extractOrderDataFromNextData preserves labelled promo, service-fee, refund, and unknown adjustments', () => {
@@ -187,69 +187,6 @@ test('single-tender allocation uses invoice total instead of cumulative charge-h
   assert.equal(card[0].amount, '$40.89');
 });
 
-test('mixed PayPal tender uses non-PayPal charge as the anchor and reconciles to the invoice total', () => {
-  const sandbox = loadDetailSandbox();
-  const reconciled = toPlain(sandbox.reconcilePayPalTenderAmounts([
-    { brand: 'Gift Card', ending: 'Ending in 2468', amount: '$19.07', amountSource: 'charge-history' },
-    { brand: 'PayPal', ending: 'buyer@example.com', amount: '$50.34', amountSource: 'charge-history' },
-  ], '$64.98'));
-  assert.deepEqual(reconciled.map(({ amount, amountSource }) => [amount, amountSource]), [
-    ['$19.07', 'charge-history'],
-    ['$45.91', 'order-total-remainder'],
-  ]);
-  assert.equal(sandbox.buildPaymentSplit(reconciled),
-    'Gift Card Ending in 2468: $19.07; PayPal buyer@example.com: $45.91');
-});
-
-test('multiple PayPal instruments are only reconciled when exactly one allocation is missing', () => {
-  const sandbox = loadDetailSandbox();
-  const reconciled = toPlain(sandbox.reconcilePayPalTenderAmounts([
-    { brand: 'Gift Card', ending: 'Ending in 2468', amount: '$10.00' },
-    { brand: 'PayPal', ending: 'Account A', amount: '$20.00' },
-    { brand: 'PayPal', ending: 'Account B', amount: '$10.00' },
-  ], '$40.00'));
-  assert.deepEqual(reconciled.map((entry) => entry.amount), ['$10.00', '$20.00', '$10.00']);
-
-  const mismatched = toPlain(sandbox.reconcilePayPalTenderAmounts([
-    { brand: 'Gift Card', ending: 'Ending in 2468', amount: '$10.00', amountSource: 'charge-history' },
-    { brand: 'PayPal', ending: 'Account A', amount: '$18.00', amountSource: 'charge-history' },
-    { brand: 'PayPal', ending: 'Account B', amount: '$10.00', amountSource: 'charge-history' },
-  ], '$40.00'));
-  assert.deepEqual(mismatched.map((entry) => entry.amount), ['$10.00', '$18.00', '$10.00']);
-
-  const oneMissing = toPlain(sandbox.reconcilePayPalTenderAmounts([
-    { brand: 'Gift Card', ending: 'Ending in 2468', amount: '$10.00' },
-    { brand: 'PayPal', ending: 'Account A', amount: '$20.00' },
-    { brand: 'PayPal', ending: 'Account B', amount: '' },
-  ], '$40.00'));
-  assert.deepEqual(oneMissing.map((entry) => entry.amount), ['$10.00', '$20.00', '$10.00']);
-});
-
-test('mixed PayPal split stays unresolved when an anchor amount is missing or exceeds the invoice total', () => {
-  const sandbox = loadDetailSandbox();
-  const methods = [
-    { brand: 'Discover', ending: 'Ending in 1234', amount: '' },
-    { brand: 'PayPal', ending: 'buyer@example.com', amount: '$50.34' },
-  ];
-  assert.equal(toPlain(sandbox.reconcilePayPalTenderAmounts(methods, '$64.98'))[1].amount, '$50.34');
-  assert.equal(toPlain(sandbox.reconcilePayPalTenderAmounts([
-    { brand: 'Gift Card', ending: 'Ending in 2468', amount: '$70.00' },
-    { brand: 'PayPal', ending: 'buyer@example.com', amount: '$50.34' },
-  ], '$64.98'))[1].amount, '$50.34');
-});
-
-test('one missing split allocation uses the final total remainder only after a charge-history amount was found', () => {
-  const sandbox = loadDetailSandbox();
-  const details = [
-    { brand: 'Walmart Cash', ending: 'Walmart Cash', amount: '$0.57', amountSource: 'charge-history' },
-    { brand: 'Discover', ending: 'Ending in 6011', amount: '' },
-  ];
-  const inferred = toPlain(sandbox.inferOneMissingTenderAmount(details, '$60.33'));
-  assert.equal(inferred[1].amount, '$59.76');
-  assert.equal(inferred[1].amountSource, 'order-total-remainder');
-  assert.equal(sandbox.inferOneMissingTenderAmount(details.map(x => ({ ...x, amountSource: '' })), '$60.33')[1].amount, '');
-});
-
 test('mergePaymentMethodDetails fills amounts from payload when the DOM has tender labels only', () => {
   const sandbox = loadDetailSandbox();
   const dom = [
@@ -280,7 +217,7 @@ test('scrapeOrderData (payload-only page) produces schemaVersion 4 with the paym
   const data = sandbox.scrapeOrderData();
 
   assert.equal(data.schemaVersion, 3);
-  assert.equal(data.walmartExtractionVersion, 6);
+  assert.equal(data.walmartExtractionVersion, 7);
   assert.equal(data.orderNumber, '200010000000042');
   assert.equal(data.items.length, 3);
   assert.equal(data.paymentSplit, 'VISA ending in 1234: $20.00; GIFTCARD Gift Card: $6.84');
@@ -288,10 +225,75 @@ test('scrapeOrderData (payload-only page) produces schemaVersion 4 with the paym
   assert.equal(data.deliveryInstructions, 'Leave at door');
 });
 
+test('the full refund amount takes precedence over individual refund rows', () => {
+  const payload = structuredClone(detailPayload);
+  const price = payload.props.pageProps.initialData.data.order.priceDetails;
+  price.refund = { displayValue: '-$5.00' };
+  price.fees = [
+    { label: 'Refund', displayValue: '-$2.00' },
+    { label: 'Refund', displayValue: '-$3.00' },
+  ];
+  const sandbox = loadSandbox({ nextData: payload });
+  assert.equal(sandbox.extractOrderDataFromNextData().refund, '-$5.00');
+  assert.equal(sandbox.scrapeOrderData().refund, '-$5.00');
+});
+
+test('fast invoice keeps conflicting amounts available for callers without an order page', async () => {
+  const sandbox = loadDetailSandbox();
+  const node = structuredClone(detailPayload.props.pageProps.initialData.data.order);
+  sandbox.PurchaseHistoryDataSource.fetchOrderNodeViaMainWorld = async () => node;
+  const provider = evalIn(sandbox, 'WalmartUsProvider');
+  const unverified = await provider.scrapeOrderById({ orderNumber: node.id });
+  assert.match(unverified.extractionWarnings[0], /Payment split totals/);
+  assert.equal(provider.needsSplitHistory(unverified.paymentMethodDetails, unverified.orderTotal), true);
+  node.priceDetails.grandTotalWithTips = { displayValue: '$26.84' };
+  const invoice = await provider.scrapeOrderById({ orderNumber: node.id });
+  assert.deepEqual(toPlain(invoice.extractionWarnings), []);
+});
+
+test('a refund can make a valid charged line exceed the net invoice total', () => {
+  const sandbox = loadDetailSandbox();
+  const order = { orderNumber: '42', orderTotal: '$10.00', orderSubtotal: '$50.00', refund: '-$40.00',
+    items: [{ productName: 'Returned item', price: '$40.00' }, { productName: 'Kept item', price: '$10.00' }] };
+  assert.deepEqual(toPlain(sandbox.computeExtractionWarnings(order)), []);
+  order.items[0].price = '$400.00';
+  assert.match(sandbox.computeExtractionWarnings(order)[0], /item price/);
+});
+
+for (const brand of ['PayPal', 'Credit card']) {
+  test(`an unknown ${brand} split stays blank when the other tender is known`, async () => {
+    const payload = structuredClone(detailPayload);
+    const order = payload.props.pageProps.initialData.data.order;
+    order.paymentMethods = [{ cardType: 'Gift Card', displayValues: ['$4.00'] }, { cardType: brand }];
+    const sandbox = loadSandbox({ nextData: payload });
+    const invoice = await evalIn(sandbox, 'WalmartUsProvider').scrapeOrder({});
+    assert.deepEqual(Array.from(invoice.paymentMethodDetails, method => method.amount), ['$4.00', '']);
+    assert.match(invoice.extractionWarnings[0], /per-tender amount/);
+  });
+}
+
+test('stated PayPal amounts survive extraction and mismatched splits stay visible', async () => {
+  const payload = structuredClone(detailPayload);
+  const order = payload.props.pageProps.initialData.data.order;
+  order.priceDetails.grandTotalWithTips = { displayValue: '$10.00' };
+  order.paymentMethods = [
+    { cardType: 'Gift Card', displayValues: ['$4.00'] },
+    { cardType: 'PayPal', displayValues: ['$9.00'] },
+  ];
+  const sandbox = loadSandbox({ nextData: payload });
+  const methods = (await evalIn(sandbox, 'WalmartUsProvider').scrapeOrder({})).paymentMethodDetails;
+  assert.deepEqual(Array.from(methods, m => m.amount), ['$4.00', '$9.00']);
+  const warnings = sandbox.computeExtractionWarnings({ orderNumber: '42', orderTotal: '$10.00',
+    items: [{ productName: 'Item', price: '$10.00' }], paymentMethodDetails: methods });
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /Payment split totals/);
+});
+
 test('computeExtractionWarnings trips on blank data and stays quiet on healthy data', () => {
   const sandbox = loadDetailSandbox();
-  const healthy = sandbox.scrapeOrderData();
-  assert.deepEqual(toPlain(sandbox.computeExtractionWarnings(healthy)), []);
+  const mixed = sandbox.scrapeOrderData();
+  assert.match(sandbox.computeExtractionWarnings(mixed)[0], /Payment split totals/);
+  assert.deepEqual(toPlain(sandbox.computeExtractionWarnings({ ...mixed, orderTotal: '$26.84' })), []);
 
   const blank = { orderNumber: null, orderTotal: '', items: [{ productName: '' }] };
   const warnings = sandbox.computeExtractionWarnings(blank);
@@ -322,9 +324,9 @@ test('computeExtractionWarnings flags split tender with no per-tender amounts', 
     paymentMethodDetails: [{ brand: 'VISA', ending: 'ending in 1234', amount: '' }],
   })), []);
 
-  // Amounts present — the healthy split-tender case, also quiet.
+  // Fully stated amounts that balance to the invoice are quiet.
   assert.deepEqual(toPlain(sandbox.computeExtractionWarnings({
-    ...base,
+    ...base, orderTotal: '$26.84',
     paymentMethodDetails: [
       { brand: 'VISA', ending: 'ending in 1234', amount: '$20.00' },
       { brand: 'GIFTCARD', ending: 'Gift Card', amount: '$6.84' },
@@ -342,28 +344,28 @@ test('computeExtractionWarnings flags split tender with no per-tender amounts', 
   assert.match(partial[0], /1 per-tender amount was unavailable/);
 });
 
-test('PayPal reconciliation removes aggregate-history overcount before extraction warnings', () => {
+test('unverified differences remain reportable even when both amounts came from the drawer', () => {
   const sandbox = loadDetailSandbox();
-  const paymentMethodDetails = toPlain(sandbox.reconcilePayPalTenderAmounts([
+  const paymentMethodDetails = [
     { brand: 'Gift Card', ending: 'Ending in 2468', amount: '$19.07', amountSource: 'charge-history' },
     { brand: 'PayPal', ending: 'buyer@example.com', amount: '$50.34', amountSource: 'charge-history' },
-  ], '$64.98'));
+  ];
   const warnings = toPlain(sandbox.computeExtractionWarnings({
     orderNumber: '200010000000042',
     orderTotal: '$64.98',
     items: [{ productName: 'Synthetic item', price: '$60.63' }],
     paymentMethodDetails,
   }));
-  assert.deepEqual(warnings, []);
+  assert.match(warnings[0], /Payment split totals/);
 });
 
 test('unresolvable multi-PayPal mismatch remains visible as a warning', () => {
   const sandbox = loadDetailSandbox();
-  const paymentMethodDetails = toPlain(sandbox.reconcilePayPalTenderAmounts([
+  const paymentMethodDetails = [
     { brand: 'Gift Card', ending: 'Ending in 2468', amount: '$10.00', amountSource: 'charge-history' },
     { brand: 'PayPal', ending: 'Account A', amount: '$18.00', amountSource: 'charge-history' },
     { brand: 'PayPal', ending: 'Account B', amount: '$10.00', amountSource: 'charge-history' },
-  ], '$40.00'));
+  ];
   const warnings = toPlain(sandbox.computeExtractionWarnings({
     orderNumber: '200010000000042',
     orderTotal: '$40.00',
@@ -583,16 +585,4 @@ test('redesigned detail payload never borrows an unrelated order summary', () =>
   ] } } } } } };
   const sandbox = loadSandbox({ nextData, url: 'https://www.walmart.com/orders/200010000000042' });
   assert.equal(sandbox.extractOrderDataFromNextData(), null);
-});
-
-
-test('missing tender remains unknown when known charges exceed the invoice total', () => {
-  const sandbox = loadDetailSandbox();
-  const methods = [
-    { brand: 'Gift Card', ending: 'Ending in 2468', amount: '$70.00', amountSource: 'charge-history' },
-    { brand: 'Visa', ending: 'Ending in 1234', amount: '' },
-  ];
-  const inferred = sandbox.inferOneMissingTenderAmount(methods, '$64.98');
-  assert.equal(inferred[1].amount, '', 'a missing charge must not become a fabricated negative payment');
-  assert.equal(inferred[1].amountSource, undefined);
 });

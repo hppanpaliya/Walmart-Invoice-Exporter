@@ -227,7 +227,8 @@ const TOUR_RUNTIME = () => {
     console.log(useFixture ? `seeding sanitized fixture (${records.length} orders)` : `seeding demo catalog (${records.length} orders)`);
     if (!useFixture) {
       const invoices = records.filter((record) => record.invoice).map((record) => record.invoice);
-      invoices.forEach((invoice) => { invoice.walmartExtractionVersion = 6; });
+      const extractionVersion = await panel.evaluate(() => CONSTANTS.WALMART_US_EXTRACTION_VERSION);
+      invoices.forEach((invoice) => { invoice.walmartExtractionVersion = extractionVersion; });
       const [recent, previous] = invoices;
       recent.wasDelayed = true;
       recent.items[0].fulfillment = 'Substituted';

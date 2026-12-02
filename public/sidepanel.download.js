@@ -105,9 +105,6 @@
       return (typeof ProviderRegistry !== "undefined" && ProviderRegistry.getById(id)) || null;
     };
 
-    /** Provider partition used for OrderDb reads/writes in this fetcher. */
-    const activeProviderId = () => (app && app.provider) || "WALMART_US";
-
     /**
      * Resolve the CONCRETE provider partition to use for ONE order.
      *
@@ -316,8 +313,7 @@
      * Fast invoice: fetch one order's full invoice from its detail HTML via the
      * content script's main-world bridge — NO per-order tab navigation. Reuses a
      * single tab (any open orders tab, else opens the orders list). Returns the
-     * invoice, or null to signal a fallback to the classic per-order page flow.
-     * Persists to IndexedDB on success.
+     * invoice and whether the payment split needs a check on the order page.
      */
     const fetchViaFastInvoice = async (orderNumber, providerId, options = {}) => {
       const { timeoutMs = app.orderTimeoutMs } = options;
@@ -354,13 +350,8 @@
         return null; // adapter couldn't fast-fetch this one — fall back
       }
 
-      try {
-        await OrderDb.putInvoice(orderNumber, response.data, providerId || activeProviderId(), (app && app.accountKey) || null);
-      } catch (error) {
-        console.warn(`Failed to persist fast invoice #${orderNumber} to order DB:`, error);
-      }
-      view.updateOrderCacheStatus(orderNumber);
-      return response.data;
+      const data = response.data;
+      return { data, needsHistory: adapter.needsSplitHistory?.(data.paymentMethodDetails || [], data.orderTotal) };
     };
 
     // Walmart answers a burst of page loads with its "Robot or human?" page
@@ -391,7 +382,7 @@
       }
     };
 
-    const fetchFromUrl = async (orderNumber, url, options = {}, providerId = null) => {
+    const fetchFromUrl = async (orderNumber, url, options) => {
       const { timeoutMs = app.orderTimeoutMs, stabilizeDelayMs = app.orderSettleMs } = options;
       let tab;
       try {
@@ -438,15 +429,17 @@
         throw error;
       }
 
-      // IndexedDB is the only durable store for invoices now (spec §4.1) —
-      // no more chrome.storage invoice cache to duplicate this into.
-      try {
-        await OrderDb.putInvoice(orderNumber, response.data, providerId || activeProviderId(), (app && app.accountKey) || null);
-      } catch (error) {
-        console.warn(`Failed to persist invoice #${orderNumber} to order DB:`, error);
-      }
-      view.updateOrderCacheStatus(orderNumber);
       return response.data;
+    };
+
+    const fetchFromOrderPage = async (orderNumber, providerId, options) => {
+      const [primaryUrl, fallbackUrl] = buildOrderUrls(orderNumber, providerId);
+      try {
+        return await fetchFromUrl(orderNumber, primaryUrl, options);
+      } catch (error) {
+        if (error?.walmartChallenge || !fallbackUrl || fallbackUrl === primaryUrl) throw error;
+        return fetchFromUrl(orderNumber, fallbackUrl, options);
+      }
     };
 
     const fetchOrderData = async (orderNumber, options = {}) => {
@@ -479,50 +472,47 @@
       // invoice from its detail HTML via the main-world bridge — no tab opened
       // for it. Any miss returns null and falls through to the classic flow, so
       // this can only speed things up, never lose an invoice.
+      let fast = null;
       if (app && app.fastFetch) {
         try {
-          const fast = await fetchViaFastInvoice(orderNumber, providerId, options);
-          if (fast) return fast;
+          fast = await fetchViaFastInvoice(orderNumber, providerId, options);
         } catch (error) {
-          console.warn(`Fast invoice for #${orderNumber} failed; using the order page:`, error && error.message);
+          console.warn('Fast invoice unavailable; using the order page.');
         }
       }
 
-      // Nothing usable stored yet, or it predates the current schema —
-      // fetch live, but keep the stale record around unused unless every
-      // live fetch fails, so a failed re-fetch never destroys usable data
-      // (fetchFromUrl overwrites the DB record on success).
-      const [primaryUrl, fallbackUrl] = buildOrderUrls(orderNumber, providerId);
-      try {
-        return await fetchFromUrl(orderNumber, primaryUrl, options, providerId);
-      } catch (error) {
-        // A second URL would hit the same challenge and deepen the block.
-        if (error?.walmartChallenge) throw error;
-        console.error(`Primary fetch failed for order #${orderNumber}:`, error);
+      let data = fast?.data;
+      if (!data || fast.needsHistory) {
         try {
-          if (!fallbackUrl || fallbackUrl === primaryUrl) throw error;
-          return await fetchFromUrl(orderNumber, fallbackUrl, options, providerId);
-        } catch (fallbackError) {
-          if (fallbackError?.walmartChallenge) throw fallbackError;
-          if (isUsableInvoiceData(storedInvoice, orderNumber)) {
-            console.warn(
-              `Both fetches failed for order #${orderNumber}; falling back to stale stored data`
-            );
+          data = await fetchFromOrderPage(orderNumber, providerId, options);
+        } catch (error) {
+          if (error?.walmartChallenge) throw error;
+          // A valid fast invoice already carries a warning about its unverified split.
+          if (!data) {
+            if (!isUsableInvoiceData(storedInvoice, orderNumber)) throw error;
             view.updateOrderCacheStatus(orderNumber);
-            const needsWalmartRefresh = Number(storedInvoice?.walmartExtractionVersion || 0) < requiredExtractionVersion(providerId);
-            return needsWalmartRefresh
-              ? {
-                  ...storedInvoice,
-                  extractionWarnings: [
-                    ...(Array.isArray(storedInvoice.extractionWarnings) ? storedInvoice.extractionWarnings : []),
-                    'Walmart could not refresh this saved invoice, so older saved data was exported',
-                  ],
-                }
-              : storedInvoice;
+            if (Number(storedInvoice.walmartExtractionVersion || 0) >= requiredExtractionVersion(providerId)) {
+              return storedInvoice;
+            }
+            return {
+              ...storedInvoice,
+              extractionWarnings: [
+                ...(Array.isArray(storedInvoice.extractionWarnings) ? storedInvoice.extractionWarnings : []),
+                'Walmart could not refresh this saved invoice, so older saved data was exported',
+              ],
+            };
           }
-          throw fallbackError;
         }
       }
+
+      try {
+        await OrderDb.putInvoice(orderNumber, data, providerId, (app && app.accountKey) || null);
+      } catch (error) {
+        if (options.requireSave) throw error;
+        console.warn('Could not cache the downloaded invoice.');
+      }
+      view.updateOrderCacheStatus(orderNumber);
+      return data;
     };
 
     const cleanup = async () => {
@@ -1044,7 +1034,7 @@
         const { failedOrders, cancelled, challenged } = await runDownloadQueue({
           selectedOrders,
           actionText: CONSTANTS.TEXT.COLLECTING,
-          options: { timeoutMs: app.orderTimeoutMs, stabilizeDelayMs: app.orderSettleMs },
+          options: { timeoutMs: app.orderTimeoutMs, stabilizeDelayMs: app.orderSettleMs, requireSave: true },
           errorPrefix: "Failed to load data for order",
           onOrder: async (orderNumber, options) => {
             // fetchOrderData stores the invoice in IndexedDB as a side effect.

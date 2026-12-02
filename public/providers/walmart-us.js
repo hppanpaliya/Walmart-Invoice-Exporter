@@ -1980,7 +1980,7 @@ function extractOrderDataFromNextData(providedOrderNode) {
     promoCodeAmount: cleanText(financialFields.promoCodeAmount || priceDetails?.promoCodeAmount?.displayValue || priceDetails?.promoCode?.displayValue || ''),
     threeHoursOrLessFee: cleanText(financialFields.threeHoursOrLessFee || priceDetails?.threeHoursOrLessFee?.displayValue || ''),
     returnedThreeHoursOrLessFee: cleanText(financialFields.returnedThreeHoursOrLessFee || priceDetails?.returnedThreeHoursOrLessFee?.displayValue || ''),
-    refund: cleanText(financialFields.refund || priceDetails?.refund?.displayValue || ''),
+    refund: cleanText(priceDetails?.refund?.displayValue || financialFields.refund || ''),
     donations: cleanText(financialFields.donations || priceDetails?.donations?.displayValue || ''),
     financialAdjustments: financialFields.financialAdjustments,
     barcodeImageUrl: cleanText(orderNode?.idBarcodeImageUrl || ''),
@@ -2216,7 +2216,7 @@ function extractPaymentDetailsFromOrderPage() {
 }
 
 function parsePaymentAmountCents(value) {
-  const text = cleanText(value || '');
+  const text = String(value ?? '').trim();
   if (!/^-?\$?\s*[\d,]+(?:\.\d{2})?$/.test(text)) return null;
   const amount = Number(text.replace(/[$,\s]/g, ''));
   return Number.isFinite(amount) ? Math.round(amount * 100) : null;
@@ -2227,11 +2227,23 @@ function formatPaymentAmountCents(cents) {
   return `${sign}$${(Math.abs(cents) / 100).toFixed(2)}`;
 }
 
+function paymentSplitCents(methods) {
+  const amounts = methods.map(method => parsePaymentAmountCents(method?.amount));
+  return amounts.some(amount => amount === null) ? null : amounts.reduce((sum, amount) => sum + amount, 0);
+}
+
+function needsSplitHistory(methods, orderTotal) {
+  if (methods.length < 2) return false;
+  const sum = paymentSplitCents(methods);
+  const total = parsePaymentAmountCents(orderTotal);
+  return sum === null || (total !== null && sum !== total);
+}
+
 function paymentHistorySectionAmount(section) {
   const rows = Array.from(section?.querySelectorAll('li') || []);
   const groupHeadings = Array.from(section?.querySelectorAll('h4') || []);
   const finalRows = rows.filter((row) => {
-    if (!groupHeadings.length) return true;
+    if (!groupHeadings.length) return !/hold|authorization/i.test(row.querySelector('h6')?.textContent || '');
     const previousGroups = groupHeadings.filter((heading) =>
       Boolean(heading.compareDocumentPosition(row) & 4)
     );
@@ -2240,19 +2252,21 @@ function paymentHistorySectionAmount(section) {
   const amounts = finalRows.map((row) => ({
     label: cleanText(row.querySelector('h6')?.textContent || ''),
     cents: parsePaymentAmountCents(getLastCurrencyValue(row.textContent || '')),
-  })).filter((entry) => entry.cents !== null);
-  // Do not confuse an isolated tip or refund with the tender's complete
-  // allocation. There must be an order charge in Final charges; when it is
-  // present, summing its final transactions also accounts for edits, tips,
-  // and refunds that Walmart posts against that same tender.
-  if (!amounts.some((entry) => /^(?:final\s+)?order charge$/i.test(entry.label))) return null;
-  return amounts.reduce((sum, entry) => sum + entry.cents, 0);
+  }));
+  if (amounts.some(entry => entry.cents === null || !entry.label)) return null;
+  // A tender can have only a posted tip or refund. Without the Final charges
+  // heading, require an order charge to distinguish a ledger from a partial row.
+  const explicitlyFinal = groupHeadings.some(heading => cleanText(heading.textContent).toLowerCase() === 'final charges');
+  if (!amounts.length || (!explicitlyFinal && !amounts.some(entry => /^(?:final\s+)?order charge$/i.test(entry.label)))) return null;
+  return amounts.reduce((sum, { label, cents }) => {
+    if (/^(?:partial )?refund$/i.test(label)) return sum - Math.abs(cents);
+    return sum + cents;
+  }, 0);
 }
 
-function findPaymentMethodIndexForHistory(label, details, usedIndices, fallbackIndex, sectionCount) {
+function findPaymentMethodIndexForHistory(label, details) {
   const normalizedLabel = normalizeLookupText(label || '').replace(/[^a-z0-9]/g, '');
   const candidates = (Array.isArray(details) ? details : []).map((entry, index) => ({ entry, index }))
-    .filter(({ index }) => !usedIndices.has(index))
     .filter(({ entry }) => {
       const brand = normalizeTenderBrand(entry.brand);
       const endingDigits = String(entry.ending || '').match(/\d{4}/)?.[0] || '';
@@ -2260,10 +2274,7 @@ function findPaymentMethodIndexForHistory(label, details, usedIndices, fallbackI
       const endingMatches = endingDigits && normalizedLabel.includes(endingDigits);
       return (brandMatches && (!endingDigits || endingMatches)) || endingMatches;
     });
-  if (candidates.length === 1) return candidates[0].index;
-  return details.length === sectionCount && fallbackIndex < details.length && !usedIndices.has(fallbackIndex)
-    ? fallbackIndex
-    : -1;
+  return candidates.length === 1 ? candidates[0].index : -1;
 }
 
 /**
@@ -2271,15 +2282,15 @@ function findPaymentMethodIndexForHistory(label, details, usedIndices, fallbackI
  * history drawer. Current order pages often omit tender amounts from both
  * payment rows and __NEXT_DATA__, while the drawer still shows them.
  */
-async function extractPaymentAmountsFromChargeHistory(paymentMethodDetails) {
-  const details = Array.isArray(paymentMethodDetails) ? paymentMethodDetails : [];
-  if (!details.length) return details;
+async function extractPaymentAmountsFromChargeHistory(invoice) {
+  const details = invoice.paymentMethodDetails;
+  if (!details.length) return;
 
   const trigger = Array.from(document.querySelectorAll('button,[role="button"]')).find((button) => {
     const label = `${button.getAttribute('aria-label') || ''} ${button.textContent || ''}`;
     return /charge history/i.test(label) && !/information/i.test(label);
   });
-  if (!trigger) return details;
+  if (!trigger) return;
 
   let dialog = null;
   try {
@@ -2289,7 +2300,7 @@ async function extractPaymentAmountsFromChargeHistory(paymentMethodDetails) {
       if (dialog?.querySelector('section h3')) break;
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
-    if (!dialog) return details;
+    if (!dialog) return;
 
     const selectorButtons = Array.from(dialog.querySelectorAll('button[aria-label]'))
       .filter((button) => !/close panel|information|temporary holds|previous|next|slide/i.test(
@@ -2303,30 +2314,34 @@ async function extractPaymentAmountsFromChargeHistory(paymentMethodDetails) {
       await new Promise((resolve) => setTimeout(resolve, 90));
     }
 
-    const usedIndices = new Set();
-    const updated = details.map((entry) => ({ ...entry }));
+    const byMethod = new Map();
     const sections = Array.from(dialog.querySelectorAll('section')).filter((section) =>
       /^viewing order charge history of\b/i.test(cleanText(section.querySelector('h3')?.textContent || ''))
     );
-    sections.forEach((section, sectionIndex) => {
+    sections.forEach((section) => {
       const title = cleanText(section.querySelector('h3')?.textContent || '')
         .replace(/^viewing order charge history of\s*/i, '');
-      const cents = paymentHistorySectionAmount(section);
-      if (cents === null) return;
-      const index = findPaymentMethodIndexForHistory(
-        title, updated, usedIndices, sectionIndex, sections.length
-      );
-      if (index < 0) return;
-      usedIndices.add(index);
-      if (!cleanText(updated[index].amount || '')) {
-        updated[index].amount = formatPaymentAmountCents(cents);
-        updated[index].amountSource = 'charge-history';
-      }
+      const index = findPaymentMethodIndexForHistory(title, details);
+      if (index >= 0) byMethod.set(index, byMethod.has(index) ? null : paymentHistorySectionAmount(section));
     });
-    return updated;
+    const total = parsePaymentAmountCents(invoice.orderTotal);
+    const amounts = details.map((_, index) => byMethod.get(index));
+    const complete = sections.length === details.length && amounts.every(Number.isInteger);
+    const verified = complete && amounts.reduce((sum, cents) => sum + cents, 0) === total;
+    invoice.paymentMethodDetails = details.map((entry, index) => {
+      const cents = amounts[index];
+      // Replace a stated amount only when the whole drawer balances to this invoice.
+      if (!Number.isInteger(cents) || (!verified && cleanText(entry.amount || ''))) return entry;
+      return { ...entry, amount: formatPaymentAmountCents(cents), amountSource: 'charge-history' };
+    });
+    // All reported amounts must match identifiable final-charge sections before
+    // treating a difference as a fact about Walmart's two displayed totals.
+    if (complete && total !== null && !verified &&
+      invoice.paymentMethodDetails.every((entry, index) => parsePaymentAmountCents(entry.amount) === amounts[index])) {
+      invoice.paymentSplitBasis = 'charge-history';
+    }
   } catch (error) {
     console.warn('Unable to read Walmart charge history for payment split:', error);
-    return details;
   } finally {
     const closeButton = dialog?.querySelector('button[aria-label*="close panel" i]');
     if (closeButton) closeButton.click();
@@ -2342,89 +2357,6 @@ function inferSingleTenderAmount(paymentMethodDetails, orderTotal) {
   // The invoice total is the authoritative allocation when only one tender is
   // listed, regardless of the payment brand.
   return [{ ...details[0], amount: formatPaymentAmountCents(cents), amountSource: 'order-total' }];
-}
-
-/**
- * Reconcile mixed PayPal tenders against the displayed invoice total.
- * Walmart's charge-history drawer reports PayPal transactions across partial
- * charges, edits, refunds, and sometimes fulfillment groups outside the
- * currently displayed invoice. For a mixed payment, the non-PayPal tenders
- * have explicit allocations in their own history; PayPal is the balancing
- * tender and receives the remaining invoice amount. When several PayPal
- * instruments are present, only infer a value when exactly one allocation is
- * missing. Multiple observed PayPal allocations are left intact unless they
- * already reconcile; transaction-history proportions cannot prove an invoice
- * split. Never infer an allocation if a non-PayPal amount is missing or the
- * known amounts already exceed the total.
- */
-function reconcilePayPalTenderAmounts(paymentMethodDetails, orderTotal) {
-  const details = dedupePaymentMethodDetails(paymentMethodDetails).map((entry) => ({ ...entry }));
-  const totalCents = parsePaymentAmountCents(orderTotal);
-  if (details.length < 2 || totalCents === null) return details;
-
-  const paypalIndices = details.map((entry, index) =>
-    /paypal/i.test(`${entry.brand || ''} ${entry.ending || ''}`) ? index : -1
-  ).filter((index) => index >= 0);
-  if (!paypalIndices.length) return details;
-
-  const nonPaypal = details.map((entry, index) => ({ entry, index }))
-    .filter(({ index }) => !paypalIndices.includes(index));
-  const nonPaypalCents = nonPaypal.map(({ entry }) => parsePaymentAmountCents(entry.amount));
-  if (nonPaypalCents.some((amount) => amount === null)) return details;
-
-  const remainingCents = totalCents - nonPaypalCents.reduce((sum, amount) => sum + amount, 0);
-  if (remainingCents < 0) return details;
-
-  if (paypalIndices.length === 1) {
-    const index = paypalIndices[0];
-    details[index] = {
-      ...details[index],
-      amount: formatPaymentAmountCents(remainingCents),
-      amountSource: 'order-total-remainder',
-    };
-    return details;
-  }
-
-  const paypalAmounts = paypalIndices.map((index) => parsePaymentAmountCents(details[index].amount));
-  const missingPaypal = paypalAmounts.map((amount, position) => amount === null ? position : -1)
-    .filter((position) => position >= 0);
-  if (missingPaypal.length === 1) {
-    const knownPaypalCents = paypalAmounts.reduce((sum, amount) => sum + (amount === null ? 0 : amount), 0);
-    const residual = remainingCents - knownPaypalCents;
-    if (residual < 0) return details;
-    const index = paypalIndices[missingPaypal[0]];
-    details[index] = {
-      ...details[index],
-      amount: formatPaymentAmountCents(residual),
-      amountSource: 'order-total-remainder',
-    };
-    return details;
-  }
-  if (paypalAmounts.some((amount) => amount === null || amount < 0)) return details;
-  return details;
-}
-
-function inferOneMissingTenderAmount(paymentMethodDetails, orderTotal) {
-  const details = dedupePaymentMethodDetails(paymentMethodDetails);
-  const missingIndices = details.map((entry, index) =>
-    cleanText(entry?.amount || '') ? -1 : index
-  ).filter((index) => index >= 0);
-  if (details.length < 2 || missingIndices.length !== 1 ||
-      !details.some((entry) => entry?.amountSource === 'charge-history')) return details;
-  const totalCents = parsePaymentAmountCents(orderTotal);
-  if (totalCents === null) return details;
-  if (details.some((entry, index) => index !== missingIndices[0] && parsePaymentAmountCents(entry.amount) === null)) {
-    return details;
-  }
-  const knownCents = details.reduce((sum, entry, index) => {
-    if (index === missingIndices[0]) return sum;
-    const cents = parsePaymentAmountCents(entry.amount);
-    return cents === null ? sum : sum + cents;
-  }, 0);
-  if (knownCents > totalCents) return details;
-  return details.map((entry, index) => index === missingIndices[0]
-    ? { ...entry, amount: formatPaymentAmountCents(totalCents - knownCents), amountSource: 'order-total-remainder' }
-    : entry);
 }
 
 function scrapeOrderData() {
@@ -2704,7 +2636,7 @@ function scrapeOrderData() {
     promoCodeAmount: financialFields.promoCodeAmount,
     threeHoursOrLessFee: financialFields.threeHoursOrLessFee,
     returnedThreeHoursOrLessFee: financialFields.returnedThreeHoursOrLessFee,
-    refund: financialFields.refund,
+    refund: nextDataOrder?.refund || financialFields.refund,
     financialAdjustments: financialFields.financialAdjustments,
     donations: financialFields.donations,
     barcodeImageUrl: cleanText(nextDataOrder?.barcodeImageUrl || ''),
@@ -2753,17 +2685,8 @@ function computeExtractionWarnings(data) {
       warnings.push("Order total came back empty");
     }
 
-    // A line price wildly above the order's own total means the price
-    // extraction grabbed the wrong text (seen with legacy DOM scraping).
-    const totalValue = Number(String(data?.orderTotal || "").replace(/[^0-9.-]+/g, "")) || 0;
-    if (totalValue > 0) {
-      const implausible = items.some((item) => {
-        const price = Number(String(item?.price || "").replace(/[^0-9.-]+/g, "")) || 0;
-        return price > totalValue * 2;
-      });
-      if (implausible) {
-        warnings.push("An item price exceeds the order total — price extraction looks wrong");
-      }
+    if (hasImplausibleItemPrice(data, items)) {
+      warnings.push("An item price exceeds the order total — price extraction looks wrong");
     }
 
     if (!data?.orderNumber) {
@@ -2783,18 +2706,16 @@ function computeExtractionWarnings(data) {
           `${missingPaymentAmounts} per-tender amount${missingPaymentAmounts === 1 ? ' was' : 's were'} ` +
           'unavailable after checking the order page and charge history'
       );
-    } else if (paymentMethods.length > 1 && cleanText(data?.orderTotal) &&
-      paymentMethods.some((method) => method?.amountSource === 'charge-history')) {
-      const tenderCents = paymentMethods.map((method) => parsePaymentAmountCents(method?.amount));
-      const orderCents = parsePaymentAmountCents(data?.orderTotal);
-      if (orderCents !== null && tenderCents.every((amount) => amount !== null)) {
-        const splitCents = tenderCents.reduce((sum, amount) => sum + amount, 0);
-        if (splitCents !== orderCents) {
-          warnings.push(
-            `Payment split totals ${formatPaymentAmountCents(splitCents)}, which does not match ` +
-              `the order total ${formatPaymentAmountCents(orderCents)}`
-          );
-        }
+    } else if (paymentMethods.length > 1) {
+      const splitCents = paymentSplitCents(paymentMethods);
+      const orderCents = parsePaymentAmountCents(data.orderTotal);
+      if (splitCents === null) {
+        warnings.push('The amounts listed for the payment methods could not be reconciled');
+      } else if (orderCents !== null && splitCents !== orderCents) {
+        warnings.push(data.paymentSplitBasis === 'charge-history' ? CONSTANTS.TEXT.CHARGE_HISTORY_DIFFERS :
+          `Payment split totals ${formatPaymentAmountCents(splitCents)}, which does not match ` +
+            `the order total ${formatPaymentAmountCents(orderCents)}`
+        );
       }
     }
   } catch (error) {
@@ -3213,22 +3134,18 @@ async function checkForNextPage() {
   async function scrapeOrder(ctx) {
     const data = scrapeOrderData();
     if (data.paymentMethodDetails.length > 0) {
-      if (data.paymentMethodDetails.some((method) => !cleanText(method?.amount || ''))) {
-        data.paymentMethodDetails = await extractPaymentAmountsFromChargeHistory(data.paymentMethodDetails);
-        const containsPayPal = data.paymentMethodDetails.some((method) =>
-          /paypal/i.test(`${method.brand || ''} ${method.ending || ''}`)
-        );
-        if (!containsPayPal) {
-          data.paymentMethodDetails = inferOneMissingTenderAmount(data.paymentMethodDetails, data.orderTotal);
-        }
+      if (needsSplitHistory(data.paymentMethodDetails, data.orderTotal)) {
+        await extractPaymentAmountsFromChargeHistory(data);
       }
       data.paymentMethodDetails = inferSingleTenderAmount(data.paymentMethodDetails, data.orderTotal);
-      data.paymentMethodDetails = reconcilePayPalTenderAmounts(data.paymentMethodDetails, data.orderTotal);
       data.paymentMethods = data.paymentMethodDetails
         .map((method) => [method.brand, method.ending].filter(Boolean).join(' - '))
         .filter(Boolean)
         .join('; ') || data.paymentMethods;
-      data.paymentSplit = buildPaymentSplit(data.paymentMethodDetails);
+      const split = buildPaymentSplit(data.paymentMethodDetails);
+      data.paymentSplit = data.paymentSplitBasis === 'charge-history'
+        ? `Posted charges (differ from invoice total) — ${split}`
+        : split;
     }
     data.extractionWarnings = computeExtractionWarnings(data);
     return data;
@@ -3251,14 +3168,13 @@ async function checkForNextPage() {
     const data = extractOrderDataFromNextData(orderNode);
     if (!data) return null;
     if (data.paymentMethodDetails.length > 1 &&
-      data.paymentMethodDetails.some((method) => !cleanText(method?.amount || ''))) {
+      data.paymentMethodDetails.some(method => !cleanText(method?.amount))) {
       // The lightweight HTML path has no DOM for Walmart's charge-history
       // drawer. Fall back to the order page, where per-tender transactions can
       // be read interactively instead of returning an incomplete split.
       return null;
     }
     data.paymentMethodDetails = inferSingleTenderAmount(data.paymentMethodDetails, data.orderTotal);
-    data.paymentMethodDetails = reconcilePayPalTenderAmounts(data.paymentMethodDetails, data.orderTotal);
     data.paymentMethods = data.paymentMethodDetails
       .map((method) => [method.brand, method.ending].filter(Boolean).join(' - '))
       .filter(Boolean)
@@ -3313,8 +3229,6 @@ async function checkForNextPage() {
       buildPaymentSplit,
       mergePaymentMethodDetails,
       inferSingleTenderAmount,
-      inferOneMissingTenderAmount,
-      reconcilePayPalTenderAmounts,
       extractPaymentAmountsFromChargeHistory,
       buildTenderLabel,
       buildDomOrderSummary,
@@ -3351,6 +3265,7 @@ async function checkForNextPage() {
     // Fast invoice fetching (HTML-fetch + __NEXT_DATA__ parse, no tab per order)
     // is available for this provider; used only when the fast setting is on.
     supportsFastInvoice: true,
+    needsSplitHistory,
   };
 })();
 

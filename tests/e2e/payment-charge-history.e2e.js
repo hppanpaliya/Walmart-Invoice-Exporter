@@ -6,7 +6,7 @@ const path = require('node:path');
 const { launch, ONLINE_ORDER } = require('./helpers/harness');
 const root = path.join(__dirname, '..', '..');
 
-test('scrapeOrder reads missing split-tender amounts from Walmart charge history', async () => {
+test('scrapeOrder reads missing payments and verifies conflicting amounts against final charges', async () => {
   const { context, close } = await launch();
   try {
     const page = await context.newPage();
@@ -52,16 +52,72 @@ test('scrapeOrder reads missing split-tender amounts from Walmart charge history
       await page.addScriptTag({ path: path.join(root, 'public', script) });
     }
 
-    const result = await page.evaluate(async () => {
+    const scrape = () => page.evaluate(async () => {
       const provider = window.ProviderRegistry.getById('WALMART_US');
       const data = await provider.scrapeOrder({});
       return { data, drawerHidden: document.querySelector('#history').style.display === 'none' };
     });
 
+    const result = await scrape();
     assert.equal(result.data.paymentSplit,
-      'Gift Card Ending in 2468: $17.07; PayPal Ending in 48QZ: $47.91');
-    assert.deepEqual(result.data.extractionWarnings, []);
+      'Posted charges (differ from invoice total) — Gift Card Ending in 2468: $17.07; PayPal Ending in 48QZ: $53.34');
+    assert.equal(result.data.paymentSplitBasis, 'charge-history');
+    assert.equal(result.data.extractionWarnings.length, 1);
+    assert.match(result.data.extractionWarnings[0], /final charges/i);
     assert.equal(result.drawerHidden, true, 'scraping closes the drawer after reading it');
+    // The order page still shows the gift card's original charge. The drawer
+    // has its posted refund and the second tender's posted tip.
+    await page.evaluate(() => {
+      document.querySelector('.bill-order-payment-info .tr').textContent = '$19.07';
+      document.querySelector('.bill-order-payment-spacing > :last-child > :last-child').textContent = '$70.41';
+    });
+    const adjusted = await scrape();
+    assert.deepEqual(adjusted.data.paymentMethodDetails.map(method => method.amount), ['$17.07', '$53.34']);
+    assert.deepEqual(adjusted.data.extractionWarnings, []);
+
+    await page.evaluate(() => {
+      document.querySelectorAll('.bill-order-payment-info .tr')[1].textContent = '$52.00';
+    });
+    const stated = await scrape();
+    assert.deepEqual(stated.data.paymentMethodDetails.map(method => method.amount), ['$17.07', '$53.34']);
+    assert.deepEqual(stated.data.extractionWarnings, []);
+
+    // Some drawers label a credit "Refund" and show the amount unsigned.
+    await page.evaluate(() => {
+      document.querySelector('#history section li:nth-child(2) span').textContent = '$2.00';
+      document.querySelectorAll('.bill-order-payment-info img')[1].alt = 'Debit';
+      document.querySelectorAll('#history section h3')[1].textContent = 'Viewing order charge history of Debit Ending in 48QZ';
+      document.querySelectorAll('.bill-order-payment-info .tr')[1].textContent = '';
+    });
+    const credit = await scrape();
+    assert.deepEqual(credit.data.paymentMethodDetails.map(method => method.amount), ['$17.07', '$53.34']);
+    assert.deepEqual(credit.data.extractionWarnings, []);
+
+    // Same money, but no evidence which tender owns the refund.
+    await page.evaluate(() => {
+      document.querySelector('#history section h3').textContent = 'Viewing order charge history of Unknown';
+      document.querySelectorAll('.bill-order-payment-info .tr')[1].textContent = '$52.00';
+    });
+    const ambiguous = await scrape();
+    assert.deepEqual(ambiguous.data.paymentMethodDetails.map(method => method.amount), ['$19.07', '$52.00']);
+    assert.match(ambiguous.data.extractionWarnings[0], /Payment split totals/);
+
+    // Only the tip posted to the debit card. A displayed final charge is
+    // still evidence even when that tender has no principal order charge.
+    await page.evaluate(() => {
+      document.querySelector('#history section h3').textContent = 'Viewing order charge history of Gift Card ending in 2468';
+      document.querySelectorAll('.bill-order-payment-info .tr').forEach(el => { el.textContent = ''; });
+      document.querySelectorAll('#history section')[1].querySelector('li').remove();
+    });
+    const tipOnly = await scrape();
+    assert.deepEqual(tipOnly.data.paymentMethodDetails.map(method => method.amount), ['$17.07', '$3.00']);
+    assert.equal(tipOnly.data.paymentSplitBasis, 'charge-history');
+
+    await page.evaluate(() => { document.querySelectorAll('#history section')[1].remove(); });
+    const absent = await scrape();
+    assert.deepEqual(absent.data.paymentMethodDetails.map(method => method.amount), ['$17.07', '']);
+    assert.match(absent.data.extractionWarnings[0], /per-tender amount/);
+
   } finally {
     await close();
   }

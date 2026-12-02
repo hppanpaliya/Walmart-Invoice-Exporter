@@ -24,7 +24,7 @@ const ORDER_NUMBER = '200010000000042';
 function sampleInvoice(overrides = {}) {
   return {
     schemaVersion: 3,
-    walmartExtractionVersion: 6,
+    walmartExtractionVersion: 7,
     orderNumber: ORDER_NUMBER,
     orderTotal: '$28.11',
     orderDate: '2026-06-01T00:00:00.000Z',
@@ -50,10 +50,24 @@ test('extraction report link prefills actionable, privacy-safe diagnostics', () 
   ]));
 
   assert.equal(url.origin + url.pathname, 'https://github.com/hppanpaliya/Walmart-Invoice-Exporter/issues/new');
-  assert.match(url.searchParams.get('title'), /2 detected problems/);
+  assert.match(url.searchParams.get('title'), /1 detected problem\)/);
   assert.match(url.searchParams.get('body'), /order ending 0042: Order total was missing/);
-  assert.match(url.searchParams.get('body'), /amount charged to each was unavailable/);
+  assert.doesNotMatch(url.searchParams.get('body'), /amount charged to each was unavailable/);
   assert.doesNotMatch(url.searchParams.get('body'), /200010000000042/, 'a public issue must not expose the full order number');
+});
+
+test('routine notices cannot push a reportable problem past the display limits', () => {
+  const { view } = loadDownloadSandbox().window.Sidepanel;
+  const diagnostics = Array.from({ length: 20 }, (_, index) => ({
+    orderNumber: String(10000 + index), warnings: ['Split tender across 2 payment methods'],
+  }));
+  diagnostics.push({ orderNumber: '20000', warnings: ['Order total came back empty'] });
+  const banner = view.buildExtractionWarningBanner(diagnostics);
+  assert.match(banner.message.split('</ul>')[0], /Order total was missing/);
+  const report = new URL(view.buildExtractionReportUrl(diagnostics));
+  assert.match(report.searchParams.get('title'), /1 detected problem\)/);
+  assert.match(report.searchParams.get('body'), /Order total was missing/);
+  assert.doesNotMatch(report.searchParams.get('body'), /unavailable|Plus/);
 });
 
 test('fetchOrderData: a current-schema invoice already in IndexedDB is returned with NO tab opened (spec §4.2 fast path)', async () => {
@@ -81,7 +95,7 @@ test('fetchOrderData: a saved Walmart invoice without the current extraction mar
 
   assert.equal(calls.length, 1, 'legacy saved invoice must hit the Walmart extractor');
   assert.equal(data.orderTotal, '$31.25');
-  assert.equal(stored.invoice.walmartExtractionVersion, 6, 'successful refresh stores the current extractor marker');
+  assert.equal(stored.invoice.walmartExtractionVersion, 7, 'successful refresh stores the current extractor marker');
 });
 
 test('fetchOrderData: re-exporting the SAME order twice only opens a tab once (the second call hits the DB)', async () => {
@@ -378,6 +392,33 @@ test('incomplete invoice: a cached missing total is refetched, never returned as
   assert.equal(stored.invoice.orderTotal, '');
 });
 
+test('a usable fast invoice survives a failed optional payment history check', async () => {
+  const s = loadDownloadSandbox();
+  s.ProviderRegistry = { getById: () => ({ supportsFastInvoice: true, needsSplitHistory: () => true,
+    ordersListUrl: 'https://www.walmart.com/orders' }) };
+  s.window.Sidepanel.state.app.fastFetch = true;
+  const invoice = sampleInvoice({ extractionWarnings: ['Payment split totals disagree'] });
+  const calls = mockInvoiceResponses(s, (_n, action) => action === 'getOrderDataFast' ? invoice : null);
+  const data = await fetchOrderData(s, ORDER_NUMBER, FETCH_OPTIONS);
+  assert.equal(calls[1].action, 'getOrderData');
+  assert.equal(data.extractionWarnings[0], invoice.extractionWarnings[0]);
+  assert.ok((await evalIn(s, 'OrderDb').getOrder(ORDER_NUMBER)).invoice);
+});
+
+test('a library save requires a committed write, while a download can use the fetched invoice', async () => {
+  const s = loadDownloadSandbox();
+  const db = evalIn(s, 'OrderDb');
+  db.putInvoice = async () => { throw new Error('storage quota exceeded'); };
+  const banners = captureBanners(s);
+  mockInvoiceResponses(s, () => sampleInvoice());
+  await s.window.Sidepanel.download.loadSelectedOrdersToDb([ORDER_NUMBER]);
+  const result = banners.find(banner => banner.id === 'downloadResultBanner');
+  assert.equal(result.variant, 'danger');
+  assert.match(result.message, /0 of 1 saved/);
+  assert.match(result.actionHtml, /Retry failed/);
+  assert.equal((await fetchOrderData(s, ORDER_NUMBER, FETCH_OPTIONS)).orderNumber, ORDER_NUMBER);
+});
+
 test('incomplete invoice: a bad fast-fetch response falls back to the page without being stored', async () => {
   const sandbox = loadDownloadSandbox();
   sandbox.ProviderRegistry = { getById: () => ({ supportsFastInvoice: true, ordersListUrl: 'https://www.walmart.com/orders' }) };
@@ -573,6 +614,21 @@ test('extraction notice: an unexpected problem still asks for the pre-filled rep
   assert.equal(banner.variant, 'warning');
   assert.match(banner.message, /github\.com\/hppanpaliya\/Walmart-Invoice-Exporter\/issues\/new/);
   assert.doesNotMatch(banner.message, /200010000000042/, 'order numbers stay masked');
+});
+
+test('Walmart final charges that differ from the invoice are explained locally', () => {
+  const s = loadDownloadSandbox();
+  const view = s.window.Sidepanel.view;
+  const note = evalIn(s, 'CONSTANTS.TEXT.CHARGE_HISTORY_DIFFERS');
+  const diagnostics = [{ orderNumber: ORDER_NUMBER, warnings: [note] }];
+  const banner = view.buildExtractionWarningBanner(diagnostics);
+  assert.equal(banner.variant, 'info');
+  assert.match(banner.message, /final charges/);
+  assert.doesNotMatch(banner.message, /github\.com/);
+  diagnostics[0].warnings.push('Order total came back empty');
+  const report = new URL(view.buildExtractionReportUrl(diagnostics));
+  assert.doesNotMatch(report.searchParams.get('body'), /final charges/);
+  assert.match(report.searchParams.get('title'), /1 detected problem\)/);
 });
 
 test('extraction notice: no warnings means no banner', () => {

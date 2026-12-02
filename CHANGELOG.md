@@ -1,5 +1,14 @@
 # Changelog
 
+## [8.9.2] - December 1, 2026
+
+- Reports include unexpected problems only. Missing payment amounts still appear in the local notice.
+- Check multi-method payments against the final invoice total. When stated amounts disagree, use the charge history if each method can be matched and its final charges reconcile. Preserve stated PayPal amounts when a split cannot be verified. Read labeled refunds as credits and use the order-level refund total when Walmart also lists individual refunds.
+- When Walmart’s complete final charge history differs from the invoice total, exports label the posted amounts and show a local notice. Missing split-payment amounts stay blank when Walmart does not supply them.
+- Check product prices against the merchandise subtotal and refunds so a legitimate return does not trigger a price warning.
+- Saving to the library reports a failed write and offers a retry if device storage is full.
+- The first export of previously saved US and Canadian invoices refreshes their extraction and can take longer.
+
 ## [8.9.1] - November 18, 2026
 
 ### Fixed

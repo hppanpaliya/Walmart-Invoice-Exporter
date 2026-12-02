@@ -29,6 +29,15 @@ function parseOptionalNumericValue(value) {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+/** Compare a charged line to the merchandise value before savings and refunds. */
+function hasImplausibleItemPrice(order, items) {
+  const total = parseOptionalNumericValue(order?.orderTotal);
+  if (total === null || total <= 0) return false;
+  const reference = Math.max(total + Math.abs(parseNumericValue(order.refund)),
+    parseNumericValue(order.orderSubtotal), parseNumericValue(order.subtotalBeforeSavings));
+  return items.some(item => parseNumericValue(item?.price) > reference * 2);
+}
+
 /** First available finite amount, including zero (invoice before summary). */
 function resolveMoneyValue(...values) {
   for (const value of values) {
@@ -2159,6 +2168,7 @@ const CONSTANTS = {
 
   // Text Strings
   TEXT: {
+    CHARGE_HISTORY_DIFFERS: "Walmart’s final charges by payment method add up to a different amount than the invoice total. The export shows both as listed.",
     ORDER_PREFIX: 'Order #',
     SELECT_ALL: 'Select All',
     DOWNLOADING: 'Downloading order',
@@ -2354,10 +2364,10 @@ const CONSTANTS = {
   ORDER_SCHEMA_VERSION: 3,
   // Bump when Walmart invoice extraction changes so saved v3 invoices are
   // re-fetched once instead of being exported forever through the DB fast path.
-  // 6: per-line price, category and fulfillment details; order status and unfulfilled lines.
-  WALMART_US_EXTRACTION_VERSION: 6,
-  // Canada 2: the same optional details as Walmart US 6.
-  WALMART_CA_EXTRACTION_VERSION: 2,
+  // 7: validate payment splits and compare item prices before refunds.
+  WALMART_US_EXTRACTION_VERSION: 7,
+  // Canada 3: compare item prices before refunds.
+  WALMART_CA_EXTRACTION_VERSION: 3,
 
   // Export file formats
   EXPORT_FORMATS: {

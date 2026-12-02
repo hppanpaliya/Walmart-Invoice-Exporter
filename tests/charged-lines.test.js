@@ -396,7 +396,7 @@ test('Canada reads the same optional details and keeps unfulfilled lines apart',
   const sandbox = loadSandbox({ nextData, url: 'https://www.walmart.ca/orders/200010000000077',
     scripts: ['utils.js', 'providers/base.js', 'providers/registry.js', 'providers/walmart-ca.js'] });
   const data = evalIn(sandbox, 'WalmartCaProvider').scrapeOrder({});
-  assert.equal(data.walmartExtractionVersion, 2);
+  assert.equal(data.walmartExtractionVersion, 3);
   assert.deepEqual(Array.from(data.items, (entry) => entry.productName), ['Maple Syrup, 500 mL', 'Oat Milk']);
   const syrup = data.items[0];
   assert.equal(syrup.price, '$15.96');
