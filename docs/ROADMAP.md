@@ -2,7 +2,7 @@
 
 Last reconciled December 2, 2026.
 
-**Release status (December 2).** Rows 11–15 shipped in 8.9. The 9.0.1 GitHub release fixes the remaining date and delivery-status symptoms in #22. The Chrome Web Store serves 8.9.2. Its developer dashboard shows 9.0.1 as a saved draft with the revised listing description. The earlier listing-only review was canceled. [8.9 release](https://github.com/hppanpaliya/Walmart-Invoice-Exporter/releases/tag/v8.9-main) · [9.0.1 release](https://github.com/hppanpaliya/Walmart-Invoice-Exporter/releases/tag/v9.0.1-main)
+**Release status (December 2).** Rows 11–15 shipped in 8.9. The 9.0.1 GitHub release fixes the remaining date and delivery-status symptoms in #22. The Chrome Web Store serves 8.9.2. Its developer dashboard shows 9.0.1 pending Google review with the revised listing description. The earlier listing-only review was canceled. [8.9 release](https://github.com/hppanpaliya/Walmart-Invoice-Exporter/releases/tag/v8.9-main) · [9.0.1 release](https://github.com/hppanpaliya/Walmart-Invoice-Exporter/releases/tag/v9.0.1-main)
 
 
 ## Features & Status
@@ -54,5 +54,5 @@ These apply to all current and future work:
 2. **Implemented.** Require evidence before treating an empty order as canceled, count signed refunds once, and preserve fractional quantities in Excel.
 3. **Implemented.** Add per-purchase business markings, a date-filtered expense workbook, and separate columns for budget overrides and verified product identifiers.
 4. **Implemented.** Add a payment-method CSV with observed amounts and a review queue for unknown allocations. Bundle individual PDF receipts for a selected period into one ZIP.
-5. **Chrome Store draft saved.** The 9.0.1 package and updated description are saved in the developer dashboard. Both screenshot galleries retain five images. Public release requires submission and Google approval.
+5. **Chrome Store update submitted.** The developer dashboard confirms that 9.0.1 is pending review. The submission includes the revised description and both five-image galleries. Public availability awaits Google approval.
 6. **Released and verified.** The 9.0 GitHub release and CI both passed on commit `1f3d3f4`. The published packages matched the tested builds. 379 Node tests, 327 Vitest tests and 44 packaged browser tests passed. Reopened XLSX, CSV and ZIP exports, verified PDF members, and built Chrome and Firefox packages with the same permissions as 8.9.2.
