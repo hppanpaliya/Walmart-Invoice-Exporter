@@ -159,6 +159,15 @@ See [docs/PORTS.md](./docs/PORTS.md) for the full list of differences.
 
 ## What's New
 
+### Upcoming 8.10
+
+Open **Dashboard → Exports**, choose a Walmart site and a year, month or custom date range, and fetch any missing invoices shown there.
+
+- **Business expenses.** Choose an order and check its business purchases. Export the marked lines to Excel. Order-level tax and fees appear once per order on a separate sheet.
+- **Payment reconciliation.** Select a payment method to download observed debits and credits. The CSV uses the order date and flags rows whose allocation is unknown.
+- **Receipt archive.** Download one ZIP containing a PDF per saved order in the selected period.
+- **Spreadsheets.** Walmart Item ID and your chosen Budget Category appear separately from the Walmart department.
+
 ### Version 8.9.2 (December 1, 2026)
 
 - Split-payment exports preserve posted charges and leave missing amounts blank. When Walmart’s final charges differ from the invoice total, the export labels them and the panel explains the difference.

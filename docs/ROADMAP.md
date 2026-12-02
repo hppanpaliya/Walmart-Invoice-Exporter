@@ -47,11 +47,11 @@ These apply to all current and future work:
 - **Everything stays on-device.** No telemetry, no servers.
 - **Blank data is a bug, never silence.** Any extraction returning blank critical fields must surface a user-visible warning (tripwire) — never silent garbage.
 
-## Next release implementation plan
+## 8.10 implementation plan and status
 
-1. Remove the exposed workbook from issue #38 and check the original attachment URL. Clear locally saved product annotations on full deletion, account deletion and inactivity expiry.
-2. Require evidence before treating an empty order as canceled, count signed refunds once, and preserve fractional quantities in Excel.
-3. Add per-purchase business markings, a date-filtered expense workbook, and separate columns for budget overrides and verified product identifiers.
-4. Add a payment-method CSV with observed amounts and a review queue for unknown allocations. Bundle individual PDF receipts for a selected period into one ZIP.
-5. Lead the store listing with the workbook and receipt outcomes, show a synthetic workbook as the first screenshot, and explain payment coverage. Apply listing changes after the current store review clears.
+1. **Privacy fixes implemented.** Category assignments and per-line business markings follow deletion and inactivity expiry. The attachment-only comment on #38 was removed. The direct file still requires a GitHub Support purge.
+2. **Implemented.** Require evidence before treating an empty order as canceled, count signed refunds once, and preserve fractional quantities in Excel.
+3. **Implemented.** Add per-purchase business markings, a date-filtered expense workbook, and separate columns for budget overrides and verified product identifiers.
+4. **Implemented.** Add a payment-method CSV with observed amounts and a review queue for unknown allocations. Bundle individual PDF receipts for a selected period into one ZIP.
+5. **Prepared locally, pending store review.** Lead the store listing with the workbook and receipt outcomes, show a synthetic workbook as the first screenshot, and explain payment coverage. Apply listing changes after the current store review clears.
 6. Run both unit suites, packaged browser workflows and both browser builds. Verify newly generated files by reopening them.

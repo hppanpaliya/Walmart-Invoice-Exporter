@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## Unreleased (8.10)
 
+- Dashboard → Exports adds date-filtered business workbooks, a payment-method reconciliation CSV and one ZIP of individual PDF receipts. Business markings are stored on-device per purchased line. Unknown payment amounts stay blank and carry a review reason.
+- Excel and item CSV exports include Walmart Item ID and Budget Category as separate columns. Receipt item codes, UPCs and tax codes are not inferred from the Walmart product ID.
 - Clear saved category assignments on deletion and inactivity expiry. Require cancellation evidence for empty invoices, count signed refunds, and display fractional Excel quantities. Older US and Canadian invoices refresh on their next export, which can take longer.
 
 ## [8.9.2] - December 1, 2026
