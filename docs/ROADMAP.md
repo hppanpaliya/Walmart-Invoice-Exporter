@@ -1,8 +1,8 @@
 # Roadmap
 
-This document records the future plans for the Walmart Invoice Exporter and the status of each. Most of the original list shipped in the 6.5–6.12 release train (one roadmap item per point release). It also records the engineering principles every future change must respect.
+Last reconciled December 2, 2026.
 
-Last updated: 2026-11-14
+**Release status.** Rows 11–15 shipped together in 8.9. Version 9.0 is available on GitHub. The Chrome Web Store currently serves 8.9.2; its listing-only submission is pending review. The 9.0 package is queued to submit after that review clears, as requested by the owner. [8.9 release](https://github.com/hppanpaliya/Walmart-Invoice-Exporter/releases/tag/v8.9-main) · [9.0 release](https://github.com/hppanpaliya/Walmart-Invoice-Exporter/releases/tag/v9.0-main)
 
 ## Features & Status
 
@@ -16,7 +16,7 @@ Last updated: 2026-11-14
 
 5. ⏳ OPEN (needs owner business decisions: pricing, payment provider account, store listing) — **Pro tier / monetization** — Free = quick export; Pro = deep export, dashboard, accounting formats, auto-sync. Likely via ExtensionPay or similar. Rationale: sustainable maintenance funding without ads or data collection.
 
-6. ✅ SHIPPED 6.12 (Firefox untested live; store submissions pending) — **Edge Add-ons + Firefox ports** — Near-zero code change, free distribution channels. Rationale: cheap reach expansion.
+6. ✅ PACKAGED since 6.12 — **Edge and Firefox ports** — The Chrome ZIP also runs in Edge; Firefox has its own ZIP. The released 9.0 packages passed saved-invoice export checks in installed Edge and Firefox. Separate store distribution and a live Firefox account check are tracked in [PORTS.md](PORTS.md).
 
 7. ✅ SHIPPED 6.9 (Order Type column in every export) — **In-store purchases support** — The payload already exposes `isInStore` / GLASS types / `storePurchase=true` URLs. Goal: "export ALL Walmart spending incl. in-store". Rationale: completes the spending picture for many households.
 
@@ -26,32 +26,32 @@ Last updated: 2026-11-14
 
 10. ✅ SHIPPED 6.10 — **QuickBooks/Xero-specific export presets** — v6.4 ships a generic accounting-friendly CSV first. Rationale: validate demand with the generic format before committing to per-tool presets.
 
-11. 🔨 BUILT, not released (branch `feature/order-insights`) — **Spending by category** (issue #28) — A Categories view on the dashboard. A product's category comes from Walmart's own department when the saved invoice carries its category path, from the product name otherwise, and from the user's own choice above both.
+11. ✅ SHIPPED 8.9 — **Spending by category** (issue #28) — A Categories view on the dashboard. A product's category comes from Walmart's own department when the saved invoice carries its category path, from the product name otherwise, and from the user's own choice above both.
 
-12. 🔨 BUILT, not released — **Missed items view** — Unavailable, canceled, substituted and weight-adjusted items, plus late deliveries. Only invoices read by extraction version 6 or later carry this; the view says how many orders that covers.
+12. ✅ SHIPPED 8.9 — **Missed items view** — Unavailable, canceled, substituted and weight-adjusted items, plus late deliveries. US invoices carry these details from extraction version 6 and Canadian invoices from version 2; the view says how many orders that covers.
 
-13. 🔨 BUILT, not released — **Per-item and per-order detail in exports** — Price each, was price, savings, comparison price, department, returnable, a fulfillment note; order status, late delivery, store, return window, items not fulfilled. Appended columns, plus a "Not Fulfilled" sheet in Excel.
+13. ✅ SHIPPED 8.9 — **Per-item and per-order detail in exports** — Price each, was price, savings, comparison price, department, returnable, a fulfillment note; order status, late delivery, store, return window, items not fulfilled. Appended columns, plus a "Not Fulfilled" sheet in Excel.
 
-14. 🔨 BUILT, not released — **Collection-stopped-early notice** — The panel says when Walmart's human check or a page that did not load ended a collection before the end of the history.
+14. ✅ SHIPPED 8.9 — **Collection-stopped-early notice** — The panel says when Walmart's human check or a page that did not load ended a collection before the end of the history.
 
-15. 🔨 BUILT, not released — **The same optional details for Walmart Canada** — The Canada adapter reads the same fields (extraction version 2 for Canada). Unit-tested only; not checked against a live Canadian account.
+15. ✅ SHIPPED 8.9 — **The same optional details for Walmart Canada** — The Canada adapter reads the same fields (extraction version 2 for Canada). Covered by Canada-specific tests. A live signed-in Canadian account check is still outstanding.
 
-16. ⏳ OPEN — **Department ids not in the table** — An item whose department id is unknown gets no department name and is categorized by its product name. `6163033` (Services) was added in 8.9; add others as they are confirmed.
+16. ONGOING — **Department IDs not in the table** — An item whose department id is unknown gets no department name and is categorized by its product name. `6163033` (Services) was added in 8.9; add others as they are confirmed.
 
 ## Engineering Principles
 
 These apply to all current and future work:
 
 - **Never trust DOM selectors alone.** Extraction order is payload (`__NEXT_DATA__`) → network snapshots → DOM, in that order. Every extraction change must keep all fallback paths working.
-- **No `fetch()`/XHR to walmart.com endpoints** (PerimeterX bot detection risk). Data comes only from pages the user actually visits.
+- **Respect Walmart’s human check.** The existing opt-in fast collector uses the signed-in order-history flow. Stop on a challenge and let the user complete it.
 - **Everything stays on-device.** No telemetry, no servers.
-- **Blank data is a bug, never silence.** Any extraction returning blank critical fields must surface a user-visible warning (tripwire) — never silent garbage.
+- **Validate identity, charged lines, and total.** A missing optional field stays blank. Explain incomplete invoices and keep them available for retry.
 
 ## 9.0 implementation plan and status
 
-1. **Privacy fixes implemented.** Category assignments and per-line business markings follow deletion and inactivity expiry. The attachment-only comment on #38 was removed. The direct file still requires a GitHub Support purge.
+1. **Privacy fixes implemented.** Category assignments and per-line business markings follow deletion and inactivity expiry. The attachment-only comment on #38 was removed. A private removal request has been submitted to GitHub Support. The direct attachment still responded to an unauthenticated check on December 2.
 2. **Implemented.** Require evidence before treating an empty order as canceled, count signed refunds once, and preserve fractional quantities in Excel.
 3. **Implemented.** Add per-purchase business markings, a date-filtered expense workbook, and separate columns for budget overrides and verified product identifiers.
 4. **Implemented.** Add a payment-method CSV with observed amounts and a review queue for unknown allocations. Bundle individual PDF receipts for a selected period into one ZIP.
 5. **Listing update submitted for Google review.** After 8.9.2 became public, the revised description and synthetic workbook screenshot were saved to the listing. The workbook is the first screenshot in both the localized and global galleries. Automatic publication after approval is enabled.
-6. **Verified locally.** 379 Node tests, 327 Vitest tests and 44 packaged browser tests passed. Reopened XLSX, CSV and ZIP exports, verified PDF members, and built Chrome and Firefox packages with the same permissions as 8.9.2.
+6. **Released and verified.** The 9.0 GitHub release and CI both passed on commit `1f3d3f4`. The published packages matched the tested builds. 379 Node tests, 327 Vitest tests and 44 packaged browser tests passed. Reopened XLSX, CSV and ZIP exports, verified PDF members, and built Chrome and Firefox packages with the same permissions as 8.9.2.

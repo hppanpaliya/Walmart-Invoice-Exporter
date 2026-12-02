@@ -1,41 +1,18 @@
 # Edge & Firefox Ports
 
-Tooling to package the extension for Microsoft Edge and Mozilla Firefox
-**without modifying any Chrome source file**. All adaptation happens at
-build time in `scripts/`.
+## Build and distribution
 
-## Building
+The [9.0 GitHub release](https://github.com/hppanpaliya/Walmart-Invoice-Exporter/releases/tag/v9.0-main) includes the Chrome/Edge ZIP, the Firefox ZIP and the Firefox sources ZIP. Store submission and signing are separate steps.
 
-Run from the repo root (requires `node`, `zip`):
+From the repository root, install the locked dependencies and build the packages with the same commands as the release workflow:
 
-```bash
-bash scripts/build-firefox.sh   # -> dist/firefox/ + dist/Walmart-Invoice-Exporter-firefox-<version>.zip
-bash scripts/build-edge.sh      # -> dist/edge/    + dist/Walmart-Invoice-Exporter-edge-<version>.zip
+```sh
+pnpm install --frozen-lockfile
+pnpm run zip
+pnpm run zip:firefox
 ```
 
-Both scripts are idempotent (they wipe their `dist/` subfolder first). The
-zips have `manifest.json` at the zip root, as both stores require.
-
-### Single source of truth for the file list
-
-Neither script hardcodes a file list. They source
-`scripts/release-files.lib.sh`, which parses the
-`cp [-r] <src> temp/Walmart-Invoice-Exporter/` lines out of
-`.github/workflows/release.yml` **at runtime** and copies exactly that set
-(lines ending in `|| true` are optional; any other missing file aborts the
-build). Add a file to the release workflow and it automatically ships in the
-Chrome, Edge, and Firefox packages — no script edits needed.
-
-The Firefox build additionally derives `background.scripts` from
-`background.js`'s own `importScripts(...)` call (see below), so new
-background dependencies flow in automatically too.
-
-### CI
-
-`.github/workflows/release.yml` runs both scripts after building the Chrome
-zip ("Build Edge and Firefox packages" step) and attaches `dist/*.zip` to
-both the versioned and `latest-<branch>` GitHub releases alongside the
-Chrome zip.
+WXT writes the ZIPs to `dist/`. [wxt.config.ts](../wxt.config.ts) defines both manifests and derives the Firefox background scripts from the worker imports. [The release workflow](../.github/workflows/release.yml) tests the release commit before publishing the packages.
 
 ## Edge
 
@@ -76,9 +53,7 @@ tabs, not `chrome.downloads`, so no extra permission is required.
 
 ### Known limitations in Firefox
 
-- **UNTESTED LIVE.** The Firefox build has been produced and the manifest
-  validated, but it has not been exercised against walmart.com in a real
-  Firefox session.
+- **Runtime verification.** On December 2, 2026, the released 9.0 package ran in installed Firefox 148.0.2 with a temporary profile. A synthetic saved invoice produced an expense workbook, a payment-method CSV with a $40 debit from a $60 mixed-payment order, and a ZIP containing its PDF receipt. The same packaged export workflow passed in Edge 140.0.3485.81. Signed-in Walmart collection in Firefox remains unverified.
 - **Sidebar UX differs from Chrome's side panel.** Firefox's sidebar is a
   global browser sidebar (left/right, shared switcher with bookmarks etc.),
   not a per-window panel tied to the extension icon. Clicking the toolbar
@@ -98,15 +73,3 @@ tabs, not `chrome.downloads`, so no extra permission is required.
   added to the manifest by the build script because it requires a newer
   Firefox than the 128 ESR floor to be recognized — add it at submission
   time if AMO's validator demands it.
-
-### Deliberately NOT changed
-
-- No Chrome source file (`background.js`, `utils.js`, `sidepanel.*`,
-  `content.js`, `manifest.json`) was touched — Firefox adaptation is done
-  entirely by the build script plus the new `firefox-shim.js`, which is only
-  copied into the Firefox package.
-- No `webextension-polyfill` / promise migration: Firefox supports the
-  callback-style `chrome.*` namespace the code already uses.
-- The Chrome zip produced by `.github/workflows/release.yml` is unchanged;
-  the workflow only gained a step that runs these two scripts and uploads
-  `dist/*.zip` next to the Chrome zip on both releases.

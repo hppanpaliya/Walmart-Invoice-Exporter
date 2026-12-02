@@ -153,7 +153,7 @@ To load it temporarily (removed on browser restart): open `about:debugging#/runt
 Notes:
 
 - Firefox uses a browser **sidebar** (`sidebar_action`) instead of Chrome's side panel — the UI opens in Firefox's global sidebar, which looks and docks differently.
-- The Firefox build is produced and validated but **untested live** against walmart.com.
+- The 9.0 Firefox package passed a saved-invoice export check in Firefox 148.0.2. Signed-in collection on walmart.com still needs a live Firefox check.
 
 See [docs/PORTS.md](./docs/PORTS.md) for the full list of differences.
 
