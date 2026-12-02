@@ -47,11 +47,11 @@ These apply to all current and future work:
 - **Everything stays on-device.** No telemetry, no servers.
 - **Blank data is a bug, never silence.** Any extraction returning blank critical fields must surface a user-visible warning (tripwire) — never silent garbage.
 
-## 8.10 implementation plan and status
+## 9.0 implementation plan and status
 
 1. **Privacy fixes implemented.** Category assignments and per-line business markings follow deletion and inactivity expiry. The attachment-only comment on #38 was removed. The direct file still requires a GitHub Support purge.
 2. **Implemented.** Require evidence before treating an empty order as canceled, count signed refunds once, and preserve fractional quantities in Excel.
 3. **Implemented.** Add per-purchase business markings, a date-filtered expense workbook, and separate columns for budget overrides and verified product identifiers.
 4. **Implemented.** Add a payment-method CSV with observed amounts and a review queue for unknown allocations. Bundle individual PDF receipts for a selected period into one ZIP.
-5. **Listing update submitted for Google review.** After 8.9.2 became public, the revised description and synthetic workbook screenshot were saved to the listing. The workbook is the first screenshot in both the localized and global galleries. Automatic publication after approval is enabled. The 8.10 package is still local.
+5. **Listing update submitted for Google review.** After 8.9.2 became public, the revised description and synthetic workbook screenshot were saved to the listing. The workbook is the first screenshot in both the localized and global galleries. Automatic publication after approval is enabled.
 6. **Verified locally.** 379 Node tests, 327 Vitest tests and 44 packaged browser tests passed. Reopened XLSX, CSV and ZIP exports, verified PDF members, and built Chrome and Firefox packages with the same permissions as 8.9.2.

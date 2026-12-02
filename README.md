@@ -159,7 +159,7 @@ See [docs/PORTS.md](./docs/PORTS.md) for the full list of differences.
 
 ## What's New
 
-### Upcoming 8.10
+### Version 9.0 (December 1, 2026)
 
 Open **Dashboard → Exports**, choose a Walmart site and a year, month or custom date range, and fetch any missing invoices shown there.
 
@@ -432,7 +432,7 @@ The extension is built with WXT/Vite and a modular design for maintainability:
 
 For a complete list of changes, see [CHANGELOG.md](./CHANGELOG.md)
 
-**Latest (v8.9.2)** preserves posted split-payment amounts and improves refund and extraction notices. **v8.9.1** improved dashboard layouts at narrow widths. **v8.9:** Item and order details in exports, Categories and Missed items dashboard views. **v8.8:** Fewer false alerts, Walmart's redesigned invoice page, complete payment splits. **Since v8.0:** Full-app Spending Dashboard (inline invoice drill-down, interactive click-to-scope charts, insights card, month-group selection), fast request-based collection with automatic classic fallback, Walmart's own order filters as collection options, multi-account support, a complete light/dark redesign, and the new WXT build system.
+**Latest (v9.0)** adds business-expense workbooks, payment reconciliation and ZIP receipt downloads. **v8.9.2** preserves posted split-payment amounts and improves refund and extraction notices. **v8.9.1** improved dashboard layouts at narrow widths. **v8.9:** Item and order details in exports, Categories and Missed items dashboard views. **v8.8:** Fewer false alerts, Walmart's redesigned invoice page, complete payment splits. **Since v8.0:** Full-app Spending Dashboard (inline invoice drill-down, interactive click-to-scope charts, insights card, month-group selection), fast request-based collection with automatic classic fallback, Walmart's own order filters as collection options, multi-account support, a complete light/dark redesign, and the new WXT build system.
 
 ## Support
 
