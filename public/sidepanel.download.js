@@ -76,7 +76,7 @@
         problems.push("missing or mismatched order number");
       }
       // A fully canceled order legitimately has no charged lines.
-      const nothingCharged = data.noChargedItems === true && Array.isArray(data.items) && data.items.length === 0;
+      const nothingCharged = data.noChargedItems === true && parseOptionalNumericValue(data.orderTotal) === 0 && Array.isArray(data.items) && data.items.length === 0;
       if (!nothingCharged && !hasUsableOrderItems(data)) problems.push("no usable items");
       const orderTotal = String(data.orderTotal ?? "").trim();
       const numericTotal = orderTotal.replace(/[^0-9.-]/g, "");

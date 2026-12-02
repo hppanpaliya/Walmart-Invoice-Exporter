@@ -7,7 +7,7 @@
   'use strict';
   if (typeof WIEDash === 'undefined' || typeof ItemStats === 'undefined' || typeof CategoryStats === 'undefined') return;
 
-  const STORAGE_KEY = 'wieCategoryAssignmentsV1';
+  const STORAGE_KEY = CONSTANTS.STORAGE_KEYS.CATEGORY_ASSIGNMENTS;
   const state = { loadedFor: null, assignmentsByScope: {}, loading: false, lastCtx: null, saving: false, query: '' };
   const $ = (root, selector) => root.querySelector(selector);
   const plural = (count, singular, pluralValue) => `${count} ${count === 1 ? singular : (pluralValue || `${singular}s`)}`;
@@ -107,24 +107,24 @@
         const nameKey = select.getAttribute('data-category-name');
         const value = select.value;
         state.saving = true;
-        const current = state.assignmentsByScope;
-        const latest = await ctx.storageGet([STORAGE_KEY]);
-        const allScopes = (latest && latest[STORAGE_KEY] && typeof latest[STORAGE_KEY] === 'object')
-          ? latest[STORAGE_KEY] : current;
-        const nextScope = { ...(allScopes[scope] || {}) };
-        if (value === 'automatic') {
-          delete nextScope[key];
-          delete nextScope[nameKey];
-        } else {
-          nextScope[key] = value;
-          nextScope[nameKey] = value;
+        try {
+          state.assignmentsByScope = await OrderDb.updateCategories(scopes => {
+            const assignments = scopes[scope] || {};
+            if (value === 'automatic') {
+              delete assignments[key];
+              delete assignments[nameKey];
+            } else {
+              assignments[key] = value;
+              assignments[nameKey] = value;
+            }
+            if (Object.keys(assignments).length) scopes[scope] = assignments;
+            else delete scopes[scope];
+          });
+        } catch {
+          window.alert('Your category change could not be saved. Please try again.');
+        } finally {
+          state.saving = false;
         }
-        const nextAll = { ...allScopes };
-        if (Object.keys(nextScope).length) nextAll[scope] = nextScope;
-        else delete nextAll[scope];
-        state.assignmentsByScope = nextAll;
-        await ctx.storageSet({ [STORAGE_KEY]: nextAll });
-        state.saving = false;
         render(ctx);
       });
     });

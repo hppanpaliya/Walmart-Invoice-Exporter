@@ -90,3 +90,15 @@ test('department and status helpers never guess', () => {
   assert.equal(s.orderStatusLabel({ items: [{ deliveryStatus: 'Delivered' }] }), '', 'no status is invented from line text');
   assert.equal(s.orderStatusLabel(null), '');
 });
+
+test('weighted quantity keeps its fractional Excel display', async () => {
+  const sandbox = loadSandbox({ scripts: ['utils.js'] });
+  const downloads = captureDownloads(sandbox);
+  await sandbox.convertMultipleOrdersToXlsx([{ orderNumber: '42', items: [{ productName: 'Produce', quantity: '2.28' }] }], ExcelJS);
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load(blobBuffer(downloads[0].blob));
+  const sheet = book.getWorksheet('Items');
+  const cell = sheet.getRow(2).getCell(sheet.getRow(1).values.indexOf('Qty'));
+  assert.equal(cell.value, 2.28);
+  assert.equal(cell.numFmt, '#,##0.###');
+});

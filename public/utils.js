@@ -198,7 +198,7 @@ function formatOrderType(orderType, isInStore) {
 function configureSingleOrderColumns(worksheet, options = {}) {
   const columns = [
     { header: "Product Name", key: "productName", width: 60 },
-    { header: "Quantity", key: "quantity", width: 20, style: { numFmt: "#,##0", alignment: { horizontal: "center" } } },
+    { header: "Quantity", key: "quantity", width: 20, style: { numFmt: "#,##0.###", alignment: { horizontal: "center" } } },
     { header: "Price", key: "price", width: 20, style: { numFmt: "$#,##0.00", alignment: { horizontal: "center" } } },
     { header: "Delivery Status", key: "deliveryStatus", width: 30, style: { alignment: { horizontal: "center" } } },
     { header: "Product Link", key: "productLink", width: 60, style: { font: STYLES.linkFont } },
@@ -271,7 +271,7 @@ async function convertOrderSummariesToXlsx(summaryRows, ExcelJS, filename = null
       { header: 'Order Number', key: 'orderNumber', width: 20, style: { alignment: { horizontal: "center" } } },
       { header: 'Order Date', key: 'orderDate', width: 16, style: { alignment: { horizontal: "center" } } },
       { header: 'Item', key: 'name', width: 60 },
-      { header: 'Qty', key: 'quantity', width: 8, style: { numFmt: "#,##0", alignment: { horizontal: "center" } } },
+      { header: 'Qty', key: 'quantity', width: 8, style: { numFmt: "#,##0.###", alignment: { horizontal: "center" } } },
       { header: 'Price', key: 'price', width: 12, style: { numFmt: "$#,##0.00", alignment: { horizontal: "center" } } },
       { header: 'Status', key: 'status', width: 18, style: { alignment: { horizontal: "center" } } },
     ];
@@ -723,6 +723,11 @@ function walmartDepartmentId(categoryPathId) {
 }
 
 /** The department name for a category path, or '' when it is not known. */
+function budgetNameKey(name) {
+  return 'name:' + String(name || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
 function walmartDepartmentName(categoryPathId) {
   return WALMART_DEPARTMENTS[walmartDepartmentId(categoryPathId)] || '';
 }
@@ -925,7 +930,7 @@ async function convertMultipleOrdersToXlsx(ordersData, ExcelJS, filename = null,
     { header: 'Order Number', key: 'orderNumber', width: 20 },
     { header: 'Order Date', key: 'orderDate', width: 14 },
     { header: 'Product Name', key: 'productName', width: 64 },
-    { header: 'Qty', key: 'quantity', width: 7, style: { numFmt: '#,##0', alignment: { horizontal: 'center' } } },
+    { header: 'Qty', key: 'quantity', width: 7, style: { numFmt: '#,##0.###', alignment: { horizontal: 'center' } } },
     { header: 'Price', key: 'price', width: 11, style: { numFmt: '$#,##0.00' } },
     { header: 'Status', key: 'deliveryStatus', width: 16 },
     { header: 'Order Type', key: 'orderType', width: 11, style: { alignment: { horizontal: 'center' } } },
@@ -990,7 +995,7 @@ async function convertMultipleOrdersToXlsx(ordersData, ExcelJS, filename = null,
       { header: 'Order Number', key: 'orderNumber', width: 20 },
       { header: 'Order Date', key: 'orderDate', width: 14 },
       { header: 'Product Name', key: 'productName', width: 64 },
-      { header: 'Qty', key: 'quantity', width: 7, style: { numFmt: '#,##0', alignment: { horizontal: 'center' } } },
+      { header: 'Qty', key: 'quantity', width: 7, style: { numFmt: '#,##0.###', alignment: { horizontal: 'center' } } },
       { header: 'Reason', key: 'reason', width: 14 },
       { header: 'Price (Not Charged)', key: 'price', width: 14, style: { numFmt: '$#,##0.00' } },
       { header: 'Product Link', key: 'productLink', width: 46, style: { font: STYLES.linkFont } },
@@ -1052,7 +1057,7 @@ function configureMultipleOrdersColumnsLegacy(worksheet, options = {}) {
     { header: 'Savings', key: 'savings', width: 14, style: { numFmt: "$#,##0.00", alignment: { horizontal: "center" } } },
     { header: 'Subtotal', key: 'orderSubtotal', width: 15, style: { numFmt: "$#,##0.00", alignment: { horizontal: "center" } } },
     { header: 'Product Name', key: 'productName', width: 60, style: { alignment: { horizontal: "center" } } },
-    { header: 'Quantity', key: 'quantity', width: 10, style: { numFmt: "#,##0", alignment: { horizontal: "center" } } },
+    { header: 'Quantity', key: 'quantity', width: 10, style: { numFmt: "#,##0.###", alignment: { horizontal: "center" } } },
     { header: 'Price', key: 'price', width: 10, style: { numFmt: "$#,##0.00", alignment: { horizontal: "center" } } },
     { header: 'Delivery Charges', key: 'deliveryCharges', width: 20, style: { numFmt: "$#,##0.00", alignment: { horizontal: "center" } } },
     { header: 'Bag Fee', key: 'bagFee', width: 12, style: { numFmt: "$#,##0.00", alignment: { horizontal: "center" } } },
@@ -2218,6 +2223,7 @@ const CONSTANTS = {
 
   // Storage Keys
   STORAGE_KEYS: {
+    CATEGORY_ASSIGNMENTS: "wieCategoryAssignmentsV1",
     // spec §5.3 — Excel-only opt-in for the pre-6.18 single-sheet layout.
     LEGACY_EXCEL: 'legacyExcel',
     // spec §7 risk table — one-time dismissible tip shown where Quick
@@ -2365,9 +2371,9 @@ const CONSTANTS = {
   // Bump when Walmart invoice extraction changes so saved v3 invoices are
   // re-fetched once instead of being exported forever through the DB fast path.
   // 7: validate payment splits and compare item prices before refunds.
-  WALMART_US_EXTRACTION_VERSION: 7,
+  WALMART_US_EXTRACTION_VERSION: 8,
   // Canada 3: compare item prices before refunds.
-  WALMART_CA_EXTRACTION_VERSION: 3,
+  WALMART_CA_EXTRACTION_VERSION: 4,
 
   // Export file formats
   EXPORT_FORMATS: {

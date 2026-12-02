@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Clear saved category assignments on deletion and inactivity expiry. Require cancellation evidence for empty invoices, count signed refunds, and display fractional Excel quantities. Older US and Canadian invoices refresh on their next export, which can take longer.
+
 ## [8.9.2] - December 1, 2026
 
 - Reports include unexpected problems only. Missing payment amounts still appear in the local notice.

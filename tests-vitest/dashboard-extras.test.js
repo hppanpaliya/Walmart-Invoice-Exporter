@@ -167,3 +167,12 @@ test('refundSummary zero case: no refunds → empty summary (card hides on this)
     { total: 0, count: 0, orders: [] }
   );
 });
+
+test('both refund signs represent one credit per order', () => {
+  const s = loadExtrasSandbox();
+  const summary = s.OverviewExtras.refundSummary(['$5.00', '-$5.00'].map((refund, i) => ({
+    orderNumber: String(i), invoice: { refund }, summary: { refund },
+  })));
+  assert.equal(summary.count, 2);
+  assert.equal(summary.total, 10);
+});

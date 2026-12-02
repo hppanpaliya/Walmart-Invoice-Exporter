@@ -254,8 +254,44 @@ const OrderDb = (() => {
    * @param {string|null} accountKey
    * @returns {Promise<number>} how many records were removed
    */
-  function clearAccount(accountKey) {
+  async function updateCategories(change) {
+    const key = CONSTANTS.STORAGE_KEYS.CATEGORY_ASSIGNMENTS;
+    const run = async () => {
+      const call = (method, arg) => new Promise((resolve, reject) =>
+        chrome.storage.local[method](arg, result => chrome.runtime.lastError
+          ? reject(new Error(chrome.runtime.lastError.message)) : resolve(result)));
+      const stored = await call('get', key);
+      const scopes = stored?.[key] || {};
+      change(scopes);
+      if (Object.keys(scopes).length) await call('set', { [key]: scopes });
+      else await call('remove', key);
+      return scopes;
+    };
+    return globalThis.navigator?.locks ? navigator.locks.request(key, run) : run();
+  }
+
+  async function clearAccount(accountKey) {
     const target = accountKey || null;
+    const records = await withStore('readonly', store => requestToPromise(store.getAll()));
+    await updateCategories(scopes => {
+      for (const scope of Object.keys(scopes)) {
+        const [provider, account] = scope.split('::');
+        if (account === accountSelectionValue(target)) delete scopes[scope];
+        else if (account === 'all-accounts') {
+          const surviving = new Set();
+          const removed = new Set();
+          for (const record of records.filter(r => r.provider === provider)) {
+            const keys = (record.accountKey || null) === target ? removed : surviving;
+            for (const item of record.invoice?.items || []) {
+              keys.add(budgetNameKey(item.productName));
+              if (item.usItemId) keys.add('id:' + item.usItemId);
+            }
+          }
+          for (const key of removed) if (!surviving.has(key)) delete scopes[scope][key];
+          if (!Object.keys(scopes[scope]).length) delete scopes[scope];
+        }
+      }
+    });
     return withStore('readwrite', async (store) => {
       const all = (await requestToPromise(store.getAll())) || [];
       const survivors = all.filter((record) => (record && (record.accountKey || null)) !== target);
@@ -309,7 +345,8 @@ const OrderDb = (() => {
    * cleaned up" one-shot. Manual per-provider clearing stays in clearAll().
    * @returns {Promise<number>} how many records were removed
    */
-  function clearEverything() {
+  async function clearEverything() {
+    await updateCategories(scopes => { for (const key of Object.keys(scopes)) delete scopes[key]; });
     return withStore('readwrite', async (store) => {
       const all = (await requestToPromise(store.getAll())) || [];
       await requestToPromise(store.clear());
@@ -389,6 +426,7 @@ const OrderDb = (() => {
     getKnownOrderNumbers,
     getStats,
     clearAll,
+    updateCategories,
     clearEverything,
     clearAccount,
     getAccountSummaries,

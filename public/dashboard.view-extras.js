@@ -127,7 +127,7 @@
       const invoice = (record && record.invoice) || {};
       const summary = (record && record.summary) || {};
       const refund =
-        resolveMoneyValue(invoice.refund, summary.refund);
+        Math.abs(resolveMoneyValue(invoice.refund, summary.refund));
       if (!(refund > 0)) return;
       total += refund;
       orders.push({

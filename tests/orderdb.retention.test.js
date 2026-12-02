@@ -102,3 +102,21 @@ test('blank retention windows use the default instead of shortening it to one da
     assert.equal((await db.getAllOrders()).length, 1);
   }
 });
+
+test('category choices are cleared by account and inactivity', async () => {
+  const s = loadDb();
+  const db = evalIn(s, 'OrderDb');
+  const key = 'wieCategoryAssignmentsV1';
+  for (const account of ['a', 'b']) await db.putInvoice(account, { items: [{ productName: account }] }, 'WALMART_US', account);
+  s.chrome.storage.local.set({ [key]: { 'WALMART_US::a': { 'name:a': 'groceries' }, 'WALMART_US::b': { 'name:b': 'groceries' },
+    'WALMART_US::all-accounts': { 'name:a': 'groceries', 'name:b': 'groceries' } } });
+  await db.clearAccount('a');
+  const remaining = s.chrome.storage.local._dump()[key];
+  assert.equal(remaining['WALMART_US::a'], undefined);
+  assert.ok(remaining['WALMART_US::b']);
+  assert.equal(remaining['WALMART_US::all-accounts']['name:a'], undefined);
+  assert.ok(remaining['WALMART_US::all-accounts']['name:b']);
+  s.chrome.storage.local.set({ dataRetentionDays: 1, lastUsedAt: Date.now() - 3 * 86400000 });
+  await db.enforceInactivityRetention();
+  assert.equal(s.chrome.storage.local._dump()[key], undefined);
+});

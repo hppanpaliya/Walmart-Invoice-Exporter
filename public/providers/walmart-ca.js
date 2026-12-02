@@ -1042,8 +1042,14 @@ function extractItemsFromNextData(orderNode) {
  * @param {Array} items - result of extractItemsFromNextData
  * @returns {{noChargedItems?: true}}
  */
-function noChargedItemsFlag(items) {
-  return Array.isArray(items) && items.length === 0 && items.fromChargedCategories === true
+function noChargedItemsFlag(items, order) {
+  const groups = order.groups_2101?.length ? order.groups_2101 : order.groups;
+  const explicitlyUncharged = Array.isArray(groups) && groups.length > 0 && groups.every(group => {
+    if (/^CANCEL/i.test(group?.status?.statusType || '')) return true;
+    const categories = group?.categories?.length ? group.categories : (Array.isArray(group?.subGroups) ? group.subGroups : []).flatMap(g => g?.categories || []);
+    return Array.isArray(categories) && categories.length > 0 && categories.every(c => /^(UNAVAILABLE|CANCEL)/i.test(c?.type || ''));
+  });
+  return explicitlyUncharged && Array.isArray(items) && items.length === 0 && items.fromChargedCategories === true
     ? { noChargedItems: true }
     : {};
 }
@@ -1180,7 +1186,7 @@ function extractOrderDataFromNextData() {
     paymentMethodDetails,
     paymentMessages,
     items: chargedItems,
-    ...noChargedItemsFlag(chargedItems),
+    ...noChargedItemsFlag(chargedItems, orderNode),
     ...extractOrderExtras(orderNode, chargedItems),
   };
 }

@@ -376,6 +376,8 @@
       await OrderDb.clearEverything();
     } catch (error) {
       console.error("Failed to clear the order database:", error);
+      Sidepanel.components?.Toast("Could not finish deleting saved data. Please retry.");
+      return;
     }
     await new Promise((resolve) => {
       chrome.runtime.sendMessage({ action: CONSTANTS.MESSAGES.RESET_SESSION_STATE }, () => resolve());
@@ -453,6 +455,8 @@
       await OrderDb.clearAccount(accountKey || null);
     } catch (error) {
       console.error("Failed to clear the account's data:", error);
+      Sidepanel.components?.Toast("Could not finish deleting saved data. Please retry.");
+      return;
     }
     if (accountKey && state.app.accountKey === accountKey) {
       state.app.accountKey = null;
