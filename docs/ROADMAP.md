@@ -54,4 +54,4 @@ These apply to all current and future work:
 3. **Implemented.** Add per-purchase business markings, a date-filtered expense workbook, and separate columns for budget overrides and verified product identifiers.
 4. **Implemented.** Add a payment-method CSV with observed amounts and a review queue for unknown allocations. Bundle individual PDF receipts for a selected period into one ZIP.
 5. **Prepared locally, pending store review.** Lead the store listing with the workbook and receipt outcomes, show a synthetic workbook as the first screenshot, and explain payment coverage. Apply listing changes after the current store review clears.
-6. Run both unit suites, packaged browser workflows and both browser builds. Verify newly generated files by reopening them.
+6. **Verified locally.** 379 Node tests, 327 Vitest tests and 44 packaged browser tests passed. Reopened XLSX, CSV and ZIP exports, verified PDF members, and built Chrome and Firefox packages with the same permissions as 8.9.2.
