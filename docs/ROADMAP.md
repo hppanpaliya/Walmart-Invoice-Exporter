@@ -36,7 +36,7 @@ Last reconciled December 2, 2026.
 
 15. ✅ SHIPPED 8.9 — **The same optional details for Walmart Canada** — The Canada adapter reads the same fields (extraction version 2 for Canada). Covered by Canada-specific tests. A live signed-in Canadian account check is still outstanding.
 
-16. ONGOING — **Department IDs not in the table** — An item whose department id is unknown gets no department name and is categorized by its product name. `6163033` (Services) was added in 8.9; add others as they are confirmed.
+16. **Verified for the current invoice sample; ongoing catalog maintenance.** All 10 distinct department IDs in the December 2 local invoice check resolved in the shipped table. Keep the department field blank for unknown IDs and use the existing product-name fallback in the budgeting view. Add a mapping when a newly observed receipt ID can be matched to a Walmart department.
 
 ## Engineering Principles
 

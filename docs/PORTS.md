@@ -24,28 +24,12 @@ unpacked" → select `dist/edge/`.
 
 ## Firefox
 
-Firefox MV3 differs from Chrome in ways the build script handles by
-transforming `dist/firefox/manifest.json`:
-
-| Chrome | Firefox | Handled by |
-|---|---|---|
-| `background.service_worker` | Not supported; MV3 backgrounds are **event pages** via `background.scripts` | `"background": {"scripts": [...]}` — `firefox-shim.js` first, then the scripts named in `background.js`'s `importScripts(...)` call (currently `utils.js`, `orderdb.js`), then `background.js`. The list is derived from `background.js` at build time |
-| `importScripts('utils.js', 'orderdb.js')` (background.js line 7) | `importScripts` doesn't exist in event pages | Imported scripts preloaded via `background.scripts`; `firefox-shim.js` defines a no-op `importScripts` |
-| `side_panel` key + `sidePanel` permission | Not supported; equivalent is `sidebar_action` (no permission needed) | Key/permission removed; `sidebar_action` added pointing at the same `sidepanel.html` |
-| `chrome.sidePanel.open({windowId})` in `action.onClicked` | `browser.sidebarAction.open()` (must run in a user-gesture handler — `onClicked` qualifies) | `firefox-shim.js` polyfills `chrome.sidePanel.open` |
-| `minimum_chrome_version` | Chrome-only key (Firefox warns) | Removed |
-| — | AMO signing requires a stable add-on ID | `browser_specific_settings.gecko` with id `walmart-invoice-exporter@hppanpaliya.github.io`, `strict_min_version: "128.0"` (ESR) |
-
-Everything else needs no changes: Firefox supports the `chrome.*` namespace
-with callback-style APIs, and the code only uses `chrome.tabs`,
-`chrome.storage.local`, `chrome.runtime`, and `chrome.action` — all
-available in Firefox MV3. Downloads are done via blob anchors and hidden
-tabs, not `chrome.downloads`, so no extra permission is required.
+WXT generates `dist/firefox-mv3/manifest.json` from the same configuration as Chrome. The Firefox manifest declares a sidebar and an event page. Its background script list starts with `firefox-shim.js`, preloads the imports from `public/background-main.js`, and ends with `background-main.js`. The shim implements the sidebar bridge and supplies the event page's no-op `importScripts`.
 
 ### Loading in Firefox
 
 - **Temporary (dev):** `about:debugging#/runtime/this-firefox` → "Load
-  Temporary Add-on…" → select `dist/firefox/manifest.json`. Removed on
+  Temporary Add-on…" → select `dist/firefox-mv3/manifest.json`. Removed on
   browser restart.
 - **Permanent:** submit the firefox zip to
   [addons.mozilla.org](https://addons.mozilla.org/developers/) (AMO) for
@@ -67,9 +51,4 @@ tabs, not `chrome.downloads`, so no extra permission is required.
   suspend on idle like Chrome service workers, but timing differs; the
   in-memory `CollectionState` is already storage-backed, so this should be
   equivalent, but long multi-page collections are the area to watch.
-- **AMO submission note:** new AMO submissions (since late 2025) must
-  declare `browser_specific_settings.gecko.data_collection_permissions`
-  (this extension collects nothing, so `{"required": ["none"]}`). It is not
-  added to the manifest by the build script because it requires a newer
-  Firefox than the 128 ESR floor to be recognized — add it at submission
-  time if AMO's validator demands it.
+- **AMO submission prerequisite.** The GitHub 9.0 Firefox manifest omits `browser_specific_settings.gecko.data_collection_permissions`. Mozilla requires that declaration for new store listings. Before a submission, verify the applicable declarations for the on-device library and optional local AI bridge, then validate the actual upload ZIP. [Mozilla’s built-in consent guidance](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/)
