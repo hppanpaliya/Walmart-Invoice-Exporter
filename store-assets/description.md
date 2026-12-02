@@ -1,6 +1,6 @@
 # Chrome Web Store description (copy–paste)
 
-> Publish this together with v9.0 — it describes the updated UI and the MCP
+> Publish this together with v9.0.1 — it describes the updated UI and the MCP
 > feature (including the opt-in AI collection actions). The short "summary"
 > field and the detailed description are below.
 
@@ -23,7 +23,10 @@ You can save invoices to your library and export them again later. The spending 
 
 Your library stays in this browser. The extension has no account requirement or telemetry. Optional local AI access is off by default.
 
-WHAT’S NEW IN 9.0
+WHAT’S NEW IN 9.0.1
+In-store purchase headings now export as plain dates. Delivery status uses Walmart’s status when available and stays blank otherwise. Long in-store order IDs are preserved.
+
+ALSO IN 9.0
 Open Dashboard → Exports to select a year, month or custom date range. Mark individual purchases as business expenses and export them to Excel, download a reconciliation CSV for one payment method, or save a single ZIP of individual PDF receipts. Item spreadsheets also include Walmart Item ID and your chosen budget category.
 
 PAYMENT COVERAGE

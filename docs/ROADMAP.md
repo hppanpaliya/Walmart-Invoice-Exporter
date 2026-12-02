@@ -2,7 +2,8 @@
 
 Last reconciled December 2, 2026.
 
-**Release status.** Rows 11–15 shipped together in 8.9. Version 9.0 is available on GitHub. The Chrome Web Store currently serves 8.9.2; its listing-only submission is pending review. The 9.0 package is queued to submit after that review clears, as requested by the owner. [8.9 release](https://github.com/hppanpaliya/Walmart-Invoice-Exporter/releases/tag/v8.9-main) · [9.0 release](https://github.com/hppanpaliya/Walmart-Invoice-Exporter/releases/tag/v9.0-main)
+**Release status (December 2).** Rows 11–15 shipped in 8.9. The 9.0.1 GitHub release fixes the remaining date and delivery-status symptoms in #22. The Chrome Web Store serves 8.9.2; the separate 8.9.2 listing update is in Google’s review queue. The verified 9.0.1 Chrome package supersedes the local 9.0 upload candidate. [8.9 release](https://github.com/hppanpaliya/Walmart-Invoice-Exporter/releases/tag/v8.9-main) · [9.0.1 release](https://github.com/hppanpaliya/Walmart-Invoice-Exporter/releases/tag/v9.0.1-main)
+
 
 ## Features & Status
 
