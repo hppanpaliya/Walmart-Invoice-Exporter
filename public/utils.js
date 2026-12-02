@@ -206,7 +206,7 @@ function configureSingleOrderColumns(worksheet, options = {}) {
   if (options.includeThumbnails) {
     columns.push({ header: "Thumbnail", key: "thumbnail", width: 9, style: { alignment: { horizontal: "center" } } });
   }
-  worksheet.columns = columns;
+  worksheet.columns = columns.concat(ITEM_EXPORT_COLUMNS);
 }
 
 /**
@@ -363,6 +363,8 @@ function addItemsToWorksheet(worksheet, items) {
     const productLink = safeExportUrl(item.productLink);
     const row = worksheet.addRow({
       productName,
+      usItemId: String(item.usItemId || ''),
+      budgetCategory: item.budgetCategory || '',
       productLink: productLink ? {
         text: truncateText(productName),
         hyperlink: productLink
@@ -637,7 +639,7 @@ async function convertSingleOrderToXlsx(orderDetails, ExcelJS, filename = null, 
   polishWorksheet(worksheet, { filter: false });
 
   if (options.includeThumbnails) {
-    await embedItemThumbnails(workbook, worksheet, items, worksheet.columns.length);
+    await embedItemThumbnails(workbook, worksheet, items, worksheet.getColumn('thumbnail').number);
   }
 
   // Download
@@ -723,6 +725,37 @@ function walmartDepartmentId(categoryPathId) {
 }
 
 /** The department name for a category path, or '' when it is not known. */
+const BUDGET_CATEGORY_LABELS = {
+  'groceries': 'Groceries',
+  'household': 'Household',
+  'personal-care': 'Personal care',
+  'clothing': 'Clothing & shoes',
+  'auto': 'Auto',
+  'home-garden': 'Home & garden',
+  'electronics': 'Electronics',
+  'health': 'Health & wellness',
+  'baby': 'Baby & toddler',
+  'pets': 'Pets',
+  'sports-outdoors': 'Sports & outdoors',
+  'office-school': 'Office & school',
+  'entertainment': 'Toys, books & games',
+  'uncategorized': 'Needs a category',
+};
+
+function assignedBudgetCategory(scopes, provider, account, item) {
+  const own = scopes?.[provider + '::' + accountSelectionValue(account)];
+  const shared = scopes?.[provider + '::all-accounts'];
+  const id = 'id:' + (item.usItemId || '');
+  const name = budgetNameKey(item.productName);
+  const assigned = own?.[id] || own?.[name] || shared?.[id] || shared?.[name];
+  return Object.hasOwn(BUDGET_CATEGORY_LABELS, assigned) ? BUDGET_CATEGORY_LABELS[assigned] : '';
+}
+
+const ITEM_EXPORT_COLUMNS = [
+  { header: 'Walmart Item ID', key: 'usItemId', width: 20 },
+  { header: 'Budget Category', key: 'budgetCategory', width: 24 },
+];
+
 function budgetNameKey(name) {
   return 'name:' + String(name || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
     .toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -947,7 +980,7 @@ async function convertMultipleOrdersToXlsx(ordersData, ExcelJS, filename = null,
   if (options.includeThumbnails) {
     itemColumns.push({ header: 'Thumbnail', key: 'thumbnail', width: 9, style: { alignment: { horizontal: 'center' } } });
   }
-  itemsSheet.columns = itemColumns;
+  itemsSheet.columns = itemColumns.concat(ITEM_EXPORT_COLUMNS);
 
   const allItems = [];
   ordersArray.forEach((orderDetails) => {
@@ -959,6 +992,8 @@ async function convertMultipleOrdersToXlsx(ordersData, ExcelJS, filename = null,
         orderNumber: orderDetails.orderNumber || '',
         orderDate: orderDetails.orderDate || '',
         productName,
+        usItemId: String(item.usItemId || ''),
+        budgetCategory: item.budgetCategory || '',
         quantity: excelNumber(item.quantity),
         price: excelNumber(item.price),
         deliveryStatus: item.deliveryStatus || '',
@@ -983,7 +1018,7 @@ async function convertMultipleOrdersToXlsx(ordersData, ExcelJS, filename = null,
       workbook,
       itemsSheet,
       allItems.map(({ item }) => item),
-      itemsSheet.columns.length
+      itemsSheet.getColumn('thumbnail').number
     );
   }
 
@@ -1006,6 +1041,8 @@ async function convertMultipleOrdersToXlsx(ordersData, ExcelJS, filename = null,
         orderNumber: order.orderNumber || '',
         orderDate: order.orderDate || '',
         productName: item.productName || '',
+        usItemId: String(item.usItemId || ''),
+        budgetCategory: item.budgetCategory || '',
         quantity: excelNumber(item.quantity),
         reason: item.reason || '',
         price: excelNumber(item.price),
@@ -1083,7 +1120,7 @@ function configureMultipleOrdersColumnsLegacy(worksheet, options = {}) {
   if (options.includeThumbnails) {
     columns.push({ header: 'Thumbnail', key: 'thumbnail', width: 9, style: { alignment: { horizontal: "center" } } });
   }
-  worksheet.columns = columns;
+  worksheet.columns = columns.concat(ITEM_EXPORT_COLUMNS);
 }
 
 /**
@@ -1108,6 +1145,8 @@ function addMultipleOrderItemsToWorksheetLegacy(worksheet, items) {
       savings: parseNumericValue(item.savings),
       orderSubtotal: parseNumericValue(item.orderSubtotal),
       productName,
+      usItemId: String(item.usItemId || ''),
+      budgetCategory: item.budgetCategory || '',
       quantity: parseNumericValue(item.quantity),
       price: parseNumericValue(item.price),
       deliveryStatus: item.deliveryStatus || '',
@@ -1162,7 +1201,7 @@ async function convertSingleOrderToXlsxLegacy(orderDetails, ExcelJS, filename = 
   styleSingleOrderWorksheet(worksheet);
 
   if (options.includeThumbnails) {
-    await embedItemThumbnails(workbook, worksheet, items, worksheet.columns.length);
+    await embedItemThumbnails(workbook, worksheet, items, worksheet.getColumn('thumbnail').number);
   }
 
   // Download
@@ -1209,6 +1248,8 @@ async function convertMultipleOrdersToXlsxLegacy(ordersData, ExcelJS, filename =
         orderSubtotal: orderDetails.orderSubtotal || '',
         orderTotal: orderDetails.orderTotal || '',
         productName: item.productName || '',
+        usItemId: String(item.usItemId || ''),
+        budgetCategory: item.budgetCategory || '',
         quantity: item.quantity,
         price: item.price,
         deliveryStatus: item.deliveryStatus || '',
@@ -1242,7 +1283,7 @@ async function convertMultipleOrdersToXlsxLegacy(ordersData, ExcelJS, filename =
   styleMultipleOrdersWorksheet(worksheet);
 
   if (options.includeThumbnails) {
-    await embedItemThumbnails(workbook, worksheet, allItems, worksheet.columns.length);
+    await embedItemThumbnails(workbook, worksheet, allItems, worksheet.getColumn('thumbnail').number);
   }
 
   // Download
@@ -1395,6 +1436,8 @@ const ITEM_CSV_COLUMNS = [
   ['Category', (o, item) => walmartDepartmentName(item.categoryPathId)],
   ['Note', (o, item) => itemNoteLabel(item)],
   ['Returnable', (o, item) => yesNoLabel(item.returnable)],
+  ['Walmart Item ID', (o, item) => String(item.usItemId || '')],
+  ['Budget Category', (o, item) => item.budgetCategory || ''],
 ];
 
 /**

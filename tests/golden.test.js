@@ -150,7 +150,7 @@ test('golden: convertMultipleOrdersToXlsx produces the current Orders+Items work
   const items = workbook.getWorksheet('Items');
   assert.deepEqual(items.getRow(1).values.slice(1), [
     'Order Number', 'Order Date', 'Product Name', 'Qty', 'Price', 'Status', 'Order Type', 'Product Link',
-    'Price Each', 'Was Price', 'Savings', 'Price per Unit', 'Category', 'Note', 'Returnable',
+    'Price Each', 'Was Price', 'Savings', 'Price per Unit', 'Category', 'Note', 'Returnable', 'Walmart Item ID', 'Budget Category',
   ]);
   assert.equal(items.rowCount, 5, 'header + 3 items from order A + 1 item from order B');
 
@@ -158,6 +158,7 @@ test('golden: convertMultipleOrdersToXlsx produces the current Orders+Items work
     '200010000000042', 'Jul 01, 2026', 'Great Value Milk 1 Gallon', 2, 7.96, 'Delivered', 'GLASS',
     { text: 'Great Value Milk 1 Gallon', hyperlink: 'https://www.walmart.com/ip/10450114' },
     '', '', '', '', '', '', '',
+  '10450114', '',
   ]);
   // Formula-injection-shaped product name: XLSX keeps it as a literal string
   // (no CSV-style quote-prefixing — that guard is CSV-specific).
@@ -165,10 +166,12 @@ test('golden: convertMultipleOrdersToXlsx produces the current Orders+Items work
     '200010000000042', 'Jul 01, 2026', '=HYPERLINK Product "Deal", 2-pack', 1, 11.12, 'Canceled', 'GLASS',
     { text: '=HYPERLINK Product "Deal", 2-pack', hyperlink: 'https://www.walmart.com/ip/998877' },
     '', '', '', '', '', '', '',
+  '998877', '',
   ]);
   assert.deepEqual(items.getRow(5).values.slice(1), [
     '77501234567890123456', 'Jun 15, 2026', 'AA Batteries 8-pack', 1, 9.42, 'Purchased in store', 'In-store', '',
     '', '', '', '', '', '', '',
+  '', '',
   ]);
 });
 
@@ -186,21 +189,24 @@ test('golden: convertToXlsx (single mode) produces the current Order Invoice she
   const sheet = workbook.worksheets[0];
 
   assert.deepEqual(sheet.getRow(1).values.slice(1), [
-    'Product Name', 'Quantity', 'Price', 'Delivery Status', 'Product Link',
+    'Product Name', 'Quantity', 'Price', 'Delivery Status', 'Product Link', 'Walmart Item ID', 'Budget Category',
   ]);
   // Item rows only — the summary block below them (Order Number/Total/etc.)
   // is not exercised here; see the file-level comment above.
   assert.deepEqual(sheet.getRow(2).values.slice(1), [
     'Great Value Milk 1 Gallon', 2, 7.96, 'Delivered',
     { text: 'Great Value Milk 1 Gallon', hyperlink: 'https://www.walmart.com/ip/10450114' },
+  '10450114', '',
   ]);
   assert.deepEqual(sheet.getRow(3).values.slice(1), [
     'Bananas, each', 6, 1.62, 'Delivered',
     { text: 'Bananas, each', hyperlink: 'https://www.walmart.com/ip/44390948' },
+  '44390948', '',
   ]);
   assert.deepEqual(sheet.getRow(4).values.slice(1), [
     '=HYPERLINK Product "Deal", 2-pack', 1, 11.12, 'Canceled',
     { text: '=HYPERLINK Product "Deal", 2-pack', hyperlink: 'https://www.walmart.com/ip/998877' },
+  '998877', '',
   ]);
 });
 
@@ -241,20 +247,20 @@ test('golden: convertOrdersToCsv produces the current accounting-friendly CSV pa
 
   const itemLines = csvLines(blobText(downloads[1].blob));
   assert.equal(itemLines[0], 'Order Number,Order Date,Product Name,Quantity,Price,Delivery Status,Product Link,'
-    + 'Price Each,Was Price,Savings,Price per Unit,Category,Note,Returnable');
+    + 'Price Each,Was Price,Savings,Price per Unit,Category,Note,Returnable,Walmart Item ID,Budget Category');
   assert.equal(
     itemLines[1],
-    '200010000000042,"Jul 01, 2026",Great Value Milk 1 Gallon,2,7.96,Delivered,https://www.walmart.com/ip/10450114,,,,,,,'
+    '200010000000042,"Jul 01, 2026",Great Value Milk 1 Gallon,2,7.96,Delivered,https://www.walmart.com/ip/10450114,,,,,,,,10450114,'
   );
   // Formula-injection guard: a leading quote is prefixed, and the field then
   // needs CSV-quoting because it now contains a comma.
   assert.equal(
     itemLines[3],
-    '200010000000042,"Jul 01, 2026","\'=HYPERLINK Product ""Deal"", 2-pack",1,11.12,Canceled,https://www.walmart.com/ip/998877,,,,,,,'
+    '200010000000042,"Jul 01, 2026","\'=HYPERLINK Product ""Deal"", 2-pack",1,11.12,Canceled,https://www.walmart.com/ip/998877,,,,,,,,998877,'
   );
   assert.equal(
     itemLines[4],
-    '77501234567890123456,"Jun 15, 2026",AA Batteries 8-pack,1,9.42,Purchased in store,,,,,,,,'
+    '77501234567890123456,"Jun 15, 2026",AA Batteries 8-pack,1,9.42,Purchased in store,,,,,,,,,,'
   );
 });
 

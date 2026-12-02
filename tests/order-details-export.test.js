@@ -42,10 +42,10 @@ test('Excel: optional details fill the appended columns and a Not Fulfilled shee
   assert.deepEqual(tail(orders.getRow(4), 5), ['Canceled', '', '', '', ''], 'a fully canceled order still gets its status');
 
   const items = workbook.getWorksheet('Items');
-  assert.deepEqual(items.getRow(1).values.slice(-7), ['Price Each', 'Was Price', 'Savings', 'Price per Unit', 'Category', 'Note', 'Returnable']);
-  assert.deepEqual(tail(items.getRow(2), 7), [3.98, 4.48, '$1.00 from savings', '24.9¢/oz', 'Food', '', 'Yes']);
-  assert.deepEqual(tail(items.getRow(3), 7), ['', '', '', '', '', 'Weight adjusted; Final weight: 2.3 lbs', 'No'], 'an unknown department has no name');
-  assert.deepEqual(tail(items.getRow(4), 7), ['', '', '', '', '', '', '']);
+  assert.deepEqual(items.getRow(1).values.slice(-9, -2), ['Price Each', 'Was Price', 'Savings', 'Price per Unit', 'Category', 'Note', 'Returnable']);
+  assert.deepEqual(items.getRow(2).values.slice(9,16), [3.98, 4.48, '$1.00 from savings', '24.9¢/oz', 'Food', '', 'Yes']);
+  assert.deepEqual(items.getRow(3).values.slice(9,16), ['', '', '', '', '', 'Weight adjusted; Final weight: 2.3 lbs', 'No'], 'an unknown department has no name');
+  assert.deepEqual(items.getRow(4).values.slice(9,16), ['', '', '', '', '', '', '']);
   assert.equal(items.getRow(2).getCell(5).value, 7.96, 'Price is still the line total');
 
   const missed = workbook.getWorksheet('Not Fulfilled');
@@ -73,9 +73,9 @@ test('CSV: optional details are appended and blank when absent', async () => {
   assert.ok(orders[1].endsWith(',Partly canceled,Yes,Springfield Supercenter,"Return eligible until Sun, Jan 10",1'));
   assert.ok(orders[2].endsWith(',,,,,'));
   const items = lines(downloads[1].blob);
-  assert.ok(items[0].endsWith(',Price Each,Was Price,Savings,Price per Unit,Category,Note,Returnable'));
-  assert.ok(items[1].endsWith(',3.98,4.48,$1.00 from savings,24.9¢/oz,Food,,Yes'));
-  assert.ok(items[2].endsWith(',,,,,,Weight adjusted; Final weight: 2.3 lbs,No'));
+  assert.ok(items[0].endsWith(',Price Each,Was Price,Savings,Price per Unit,Category,Note,Returnable,Walmart Item ID,Budget Category'));
+  assert.ok(items[1].endsWith(',3.98,4.48,$1.00 from savings,24.9¢/oz,Food,,Yes,,'));
+  assert.ok(items[2].endsWith(',,,,,,Weight adjusted; Final weight: 2.3 lbs,No,,'));
   assert.ok(items[3].endsWith(',,,,,,,'));
 });
 
@@ -101,4 +101,19 @@ test('weighted quantity keeps its fractional Excel display', async () => {
   const cell = sheet.getRow(2).getCell(sheet.getRow(1).values.indexOf('Qty'));
   assert.equal(cell.value, 2.28);
   assert.equal(cell.numFmt, '#,##0.###');
+});
+
+test('manually assigned budget categories use account and provider scope, alongside the Walmart item ID', async () => {
+  const s = loadSandbox({ scripts: ['utils.js'] });
+  const item = { ...detailed.items[0], usItemId: '00091' };
+  item.budgetCategory = s.assignedBudgetCategory({
+    'WALMART_US::a': { 'id:00091': 'office-school' },
+    'WALMART_CA::a': { 'id:00091': 'groceries' },
+  }, 'WALMART_US', 'a', item);
+  assert.equal(item.budgetCategory, 'Office & school');
+  const downloads = captureDownloads(s);
+  await s.convertMultipleOrdersToXlsx([{ ...detailed, items: [item] }], ExcelJS);
+  const w = new ExcelJS.Workbook();
+  await w.xlsx.load(blobBuffer(downloads[0].blob));
+  assert.deepEqual(w.getWorksheet('Items').getRow(2).values.slice(-2), ['00091', 'Office & school']);
 });

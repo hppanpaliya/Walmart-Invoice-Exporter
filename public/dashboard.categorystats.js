@@ -10,59 +10,59 @@
   'use strict';
 
   const CATEGORIES = [
-    { id: 'groceries', label: 'Groceries', color: '#3f8f6b', terms: {
+    { id: 'groceries', label: BUDGET_CATEGORY_LABELS['groceries'], color: '#3f8f6b', terms: {
       strong: ['fresh produce', 'frozen food', 'ground beef', 'chicken breast', 'whole milk', 'almond milk', 'baby formula', 'protein powder', 'sparkling water', 'coffee pods', 'canned soup', 'peanut butter', 'olive oil', 'paper plates'],
       words: ['grocery', 'groceries', 'milk', 'cheese', 'yogurt', 'eggs', 'bread', 'bagel', 'tortilla', 'cereal', 'oatmeal', 'rice', 'pasta', 'noodle', 'flour', 'sugar', 'salt', 'pepper', 'chicken', 'beef', 'pork', 'turkey', 'sausage', 'bacon', 'ham', 'fish', 'salmon', 'shrimp', 'meat', 'produce', 'lettuce', 'spinach', 'carrot', 'potato', 'tomato', 'onion', 'avocado', 'apple', 'banana', 'orange', 'grape', 'berry', 'strawberry', 'blueberry', 'raspberry', 'snack', 'chip', 'cracker', 'cookie', 'candy', 'chocolate', 'soda', 'water', 'juice', 'coffee', 'tea', 'frozen', 'ice cream', 'soup', 'sauce', 'ketchup', 'mustard', 'mayonnaise', 'condiment', 'bean', 'nut', 'granola', 'oil', 'vinegar', 'spice', 'seasoning', 'popcorn', 'baking', 'dressing', 'salad', 'deli', 'seafood', 'pizza', 'waffle', 'pancake', 'wafer', 'pretzel', 'gummy', 'energy drink', 'sports drink', 'seltzer', 'kombucha', 'watermelon', 'melon', 'peach', 'pear', 'plum', 'pineapple', 'mango', 'cucumber', 'broccoli', 'cauliflower', 'celery', 'pepper', 'mushroom', 'garlic', 'ginger', 'cabbage', 'corn', 'peas', 'beans', 'coconut', 'cream cheese', 'sour cream', 'butter', 'margarine', 'ham', 'lunch meat', 'hot dog', 'ravioli', 'macaroni', 'ramen', 'cracker', 'muffin', 'donut', 'doughnut', 'croissant', 'biscuit', 'pudding', 'gelatin', 'syrup', 'honey', 'jam', 'jelly', 'preserve', 'baby food', 'meal replacement', 'nutritional shake', 'k-cup', 'keurig'],
     } },
-    { id: 'household', label: 'Household', color: '#6884a6', terms: {
+    { id: 'household', label: BUDGET_CATEGORY_LABELS['household'], color: '#6884a6', terms: {
       strong: ['laundry detergent', 'fabric softener', 'dishwasher detergent', 'dishwashing liquid', 'paper towel', 'toilet paper', 'bath tissue', 'facial tissue', 'trash bag', 'garbage bag', 'cleaning spray', 'disinfecting wipes', 'air freshener', 'food storage bag', 'plastic wrap', 'aluminum foil', 'vacuum bag'],
       words: ['detergent', 'laundry', 'softener', 'dryer sheet', 'dish soap', 'dishwasher', 'tissue', 'toilet paper', 'paper towel', 'trash bag', 'garbage bag', 'cleaner', 'cleaning', 'disinfect', 'bleach', 'sponge', 'scrub', 'mop', 'broom', 'duster', 'air freshener', 'deodorizer', 'storage bag', 'sandwich bag', 'foil', 'plastic wrap', 'parchment', 'wax paper', 'charmin', 'bounty', 'tide', 'gain', 'clorox', 'lysol', 'dawn', 'swiffer', 'glad', 'hefty', 'scott', 'kleenex', 'febreze', 'finish quantum', 'cascade'],
     } },
-    { id: 'personal-care', label: 'Personal care', color: '#be7890', terms: {
+    { id: 'personal-care', label: BUDGET_CATEGORY_LABELS['personal-care'], color: '#be7890', terms: {
       strong: ['body wash', 'hand soap', 'toothpaste', 'tooth brush', 'mouth wash', 'shaving cream', 'skin care', 'hair care', 'feminine care', 'menstrual cup', 'cotton swab', 'makeup remover', 'nail polish'],
       words: ['shampoo', 'conditioner', 'toothpaste', 'toothbrush', 'mouthwash', 'deodorant', 'body wash', 'bar soap', 'hand soap', 'lotion', 'moisturizer', 'razor', 'shaving', 'makeup', 'cosmetic', 'mascara', 'lipstick', 'skincare', 'skin care', 'hair care', 'hair color', 'tampon', 'menstrual', 'feminine', 'perfume', 'cologne', 'fragrance', 'nail polish', 'manicure', 'pedicure', 'cotton ball', 'cotton swab', 'floss', 'dental', 'mouth guard', 'hair brush', 'comb', 'hair dryer', 'curling iron', 'flat iron', 'styling gel', 'hairspray', 'pantyliner', 'pad', 'body spray', 'bath bomb', 'bath salts', 'luffa', 'loofah', 'cetaphil', 'cerave', 'dove', 'olay', 'neutrogena', 'loreal', 'garnier', 'tresemme', 'colgate', 'crest', 'gillette', 'venus', 'always', 'tampax', 'secret', 'old spice'],
     } },
-    { id: 'clothing', label: 'Clothing & shoes', color: '#8a79ad', terms: {
+    { id: 'clothing', label: BUDGET_CATEGORY_LABELS['clothing'], color: '#8a79ad', terms: {
       strong: ['t shirt', 'sports bra', 'running shoes', 'dress shirt', 'sleep shirt', 'swim suit', 'work boots', 'underwear pack'],
       words: ['clothing', 'apparel', 'shirt', 'tee', 'blouse', 'pants', 'jeans', 'shorts', 'dress', 'skirt', 'sweater', 'hoodie', 'jacket', 'coat', 'sock', 'underwear', 'brief', 'bra', 'pajama', 'shoes', 'sneaker', 'boot', 'sandal', 'slipper', 'swimsuit', 'costume', 'hat', 'glove', 'belt', 'legging', 'tights', 'uniform', 'scrub top', 'scrub pants', 'suit', 'tie', 'scarf', 'cardigan', 'vest', 'raincoat', 'poncho', 'flip flop', 'crocs', 'hanes', 'fruit of the loom', 'levis', 'wrangler', 'lee', 'skechers', 'new balance', 'under armour', 'nike', 'adidas', 'puma'],
     } },
-    { id: 'auto', label: 'Auto', color: '#73828d', terms: {
+    { id: 'auto', label: BUDGET_CATEGORY_LABELS['auto'], color: '#73828d', terms: {
       strong: ['motor oil', 'engine oil', 'car battery', 'windshield wiper', 'brake pads', 'transmission fluid', 'car wash', 'motorcycle helmet', 'license plate frame'],
       words: ['automotive', 'motor oil', 'engine oil', 'car wash', 'car wax', 'vehicle', 'windshield', 'wiper', 'antifreeze', 'brake', 'transmission', 'tire', 'tyre', 'hubcap', 'floor mat', 'jump starter', 'jumper cable', 'air compressor', 'motorcycle', 'motorbike', 'atv', 'trailer hitch', 'car seat cover', 'dash cam', 'car charger', 'car mount', 'oil filter', 'cabin air filter', 'headlight', 'taillight', 'license plate', 'car vacuum', 'auto accessory', 'turtle wax', 'meguiars', 'rain x', 'rainx', 'armor all', 'valvoline', 'mobil 1', 'castrol', 'fram', 'everstart'],
     } },
-    { id: 'home-garden', label: 'Home & garden', color: '#b08a57', terms: {
+    { id: 'home-garden', label: BUDGET_CATEGORY_LABELS['home-garden'], color: '#b08a57', terms: {
       strong: ['bed sheet', 'sheet set', 'bath towel', 'shower curtain', 'storage bin', 'frying pan', 'dining table', 'patio furniture', 'garden hose', 'light bulb', 'curtain panel'],
       words: ['furniture', 'bedding', 'sheet', 'comforter', 'pillow', 'blanket', 'towel', 'curtain', 'rug', 'lamp', 'light bulb', 'cookware', 'frying pan', 'saucepan', 'dinnerware', 'flatware', 'plate set', 'storage bin', 'home decor', 'garden', 'gardening', 'planter', 'plant pot', 'lawn', 'patio', 'mattress', 'duvet', 'quilt', 'pillowcase', 'bath mat', 'shower curtain', 'shower liner', 'bathroom accessory', 'wall art', 'picture frame', 'clock', 'vase', 'candle', 'home fragrance', 'decorative', 'artificial plant', 'hose', 'sprinkler', 'weed', 'soil', 'mulch', 'fertilizer', 'seed', 'flower', 'tree', 'shrub', 'grill', 'barbecue', 'bbq', 'kitchen utensil', 'knife set', 'cutting board', 'bakeware', 'food container', 'mixing bowl', 'trash can', 'wastebasket', 'bookshelf', 'desk', 'office chair', 'dresser', 'nightstand', 'ottoman', 'recliner', 'mason jar', 'storage shelf', 'tool', 'drill', 'screwdriver', 'wrench', 'hardware', 'paint', 'caulk', 'adhesive', 'batteries', 'battery', 'extension cord', 'power strip', 'smoke detector', 'doorbell', 'lockset', 'doormat', 'step stool', 'hamper', 'iron', 'ironing board', 'sewing', 'upholstery'],
     } },
-    { id: 'electronics', label: 'Electronics', color: '#5a9aa5', terms: {
+    { id: 'electronics', label: BUDGET_CATEGORY_LABELS['electronics'], color: '#5a9aa5', terms: {
       strong: ['phone charger', 'usb c cable', 'wireless earbuds', 'bluetooth speaker', 'external hard drive', 'memory card', 'screen protector', 'wifi router', 'charging station'],
       words: ['electronics', 'television', 'smart tv', ' tv', 'laptop', 'computer', 'desktop', 'tablet', 'smartphone', 'cell phone', 'phone charger', 'usb', 'hdmi', 'headphone', 'earbud', 'speaker', 'camera', 'printer', 'monitor', 'keyboard', 'mouse', 'router', 'memory card', 'power bank', 'charging cable', 'charger', 'webcam', 'microphone', 'projector', 'smartwatch', 'fitness tracker', 'bluetooth', 'wireless', 'gaming headset', 'screen protector', 'phone case', 'tablet case', 'hard drive', 'ssd', 'flash drive', 'surge protector', 'ring light', 'gopro', 'roku', 'fire tv', 'apple watch', 'iphone', 'samsung galaxy', 'airpods', 'beats', 'jbl', 'anker', 'logitech', 'canon', 'epson', 'hp printer', 'dell', 'acer', 'lenovo'],
     } },
-    { id: 'health', label: 'Health & wellness', color: '#ba786e', terms: {
+    { id: 'health', label: BUDGET_CATEGORY_LABELS['health'], color: '#ba786e', terms: {
       strong: ['first aid kit', 'blood pressure monitor', 'pain reliever', 'cough and cold', 'allergy medicine', 'vitamin d', 'heating pad', 'medical mask', 'glucose monitor'],
       words: ['vitamin', 'supplement', 'medicine', 'medication', 'pain relief', 'ibuprofen', 'acetaminophen', 'aspirin', 'first aid', 'bandage', 'thermometer', 'allergy', 'cough', 'cold flu', 'antacid', 'probiotic', 'heating pad', 'blood pressure', 'pharmacy', 'medical', 'health', 'protein', 'electrolyte', 'melatonin', 'sleep aid', 'fiber supplement', 'fish oil', 'magnesium', 'calcium', 'multivitamin', 'prenatal', 'cbd', 'knee brace', 'ankle brace', 'wrist brace', 'compression sock', 'hearing aid', 'incontinence', 'adult diaper', 'glucose', 'diabetic', 'eye drops', 'contact lens solution', 'saline solution', 'nebulizer', 'pulse oximeter', 'cane', 'walker', 'crutch', 'mobility', 'blood glucose', 'iron supplement', 'biotin', 'coq10', 'zinc', 'ensure', 'boost nutrition', 'band aid', 'neosporin'],
     } },
-    { id: 'baby', label: 'Baby & toddler', color: '#cf879a', terms: {
+    { id: 'baby', label: BUDGET_CATEGORY_LABELS['baby'], color: '#cf879a', terms: {
       strong: ['baby wipes', 'baby formula', 'infant formula', 'diaper pail', 'car seat', 'stroller travel system', 'baby monitor', 'sippy cup'],
       words: ['baby', 'infant', 'newborn', 'toddler', 'diaper', 'nappy', 'formula', 'stroller', 'crib', 'pacifier', 'teether', 'sippy cup', 'baby food', 'baby monitor', 'baby bottle', 'bottle nipple', 'changing table', 'diaper bag', 'playard', 'play yard', 'high chair', 'booster seat', 'breast pump', 'nursing pad', 'swaddle', 'burp cloth', 'baby blanket', 'baby shampoo', 'baby lotion', 'baby gate', 'onesie', 'car seat cover', 'gerber baby', 'huggies', 'pampers', 'l luvs', 'lansinoh', 'frida baby', 'graco stroller'],
     } },
-    { id: 'pets', label: 'Pets', color: '#a47b5a', terms: {
+    { id: 'pets', label: BUDGET_CATEGORY_LABELS['pets'], color: '#a47b5a', terms: {
       strong: ['dog food', 'cat food', 'cat litter', 'litter box', 'puppy pads', 'fish food', 'bird seed', 'pet carrier'],
       words: ['pet', 'dog', 'puppy', 'cat', 'kitten', 'litter', 'aquarium', 'fish food', 'bird seed', 'hamster', 'guinea pig', 'flea', 'rawhide', 'pet bed', 'pet toy', 'dog leash', 'dog collar', 'cat tree', 'scratching post', 'pet crate', 'kennel', 'pet carrier', 'grooming', 'dog treat', 'cat treat', 'chew toy', 'poop bag', 'waste bags', 'aquarium filter', 'fish tank', 'reptile', 'bird cage', 'wild bird', 'pet stain', 'odor eliminator', 'rover', 'purina', 'pedigree', 'blue buffalo', 'meow mix', 'friskies', 'fancy feast', 'temptations', 'tidy cats', 'arm and hammer litter', 'fresh step'],
     } },
-    { id: 'sports-outdoors', label: 'Sports & outdoors', color: '#558c83', terms: {
+    { id: 'sports-outdoors', label: BUDGET_CATEGORY_LABELS['sports-outdoors'], color: '#558c83', terms: {
       strong: ['camping tent', 'sleeping bag', 'fishing rod', 'basketball hoop', 'yoga mat', 'exercise bike', 'life jacket', 'hiking backpack'],
       words: ['sports', 'fitness', 'exercise', 'dumbbell', 'barbell', 'yoga', 'bicycle', 'bike helmet', 'camping', 'tent', 'sleeping bag', 'fishing', 'hunting', 'basketball', 'football', 'soccer', 'baseball', 'tennis', 'golf', 'kayak', 'cooler', 'treadmill', 'elliptical', 'resistance band', 'weight bench', 'workout', 'athletic', 'volleyball', 'pickleball', 'badminton', 'skateboard', 'scooter', 'roller skate', 'trampoline', 'pool', 'swimming', 'life jacket', 'hiking', 'backpack', 'hydration pack', 'camp stove', 'lantern', 'binocular', 'tackle box', 'fishing reel', 'golf club', 'soccer ball', 'football', 'baseball bat', 'cleat', 'helmet', 'protective gear', 'thermarest', 'coleman', 'yeti cooler', 'igloo cooler'],
     } },
-    { id: 'office-school', label: 'Office & school', color: '#777eb0', terms: {
+    { id: 'office-school', label: BUDGET_CATEGORY_LABELS['office-school'], color: '#777eb0', terms: {
       strong: ['printer paper', 'copy paper', 'spiral notebook', 'composition book', 'mechanical pencil', 'school backpack', 'index card'],
       words: ['office supplies', 'school supplies', 'notebook', 'binder', 'pencil', 'pen', 'marker', 'highlighter', 'printer paper', 'copy paper', 'folder', 'index card', 'stapler', 'envelope', 'backpack', 'calculator', 'crayon', 'glue stick', 'scissors', 'whiteboard', 'dry erase', 'construction paper', 'notepad', 'planner', 'calendar', 'label maker', 'ink cartridge', 'toner', 'desk organizer', 'paper clip', 'push pin', 'ruler', 'protractor', 'art supply', 'school glue', 'sharpie', 'post it', 'post-it', 'expo marker', 'filler paper', 'graph paper', 'pencil sharpener', 'lunchbox', 'lunch bag', 'school uniform'],
     } },
-    { id: 'entertainment', label: 'Toys, books & games', color: '#9b78a8', terms: {
+    { id: 'entertainment', label: BUDGET_CATEGORY_LABELS['entertainment'], color: '#9b78a8', terms: {
       strong: ['board game', 'video game', 'building set', 'action figure', 'coloring book', 'puzzle set', 'doll house'],
       words: ['toy', 'board game', 'card game', 'puzzle', 'doll', 'lego', 'building set', 'action figure', 'video game', 'gaming console', 'blu ray', 'dvd', 'movie', 'book', 'novel', 'coloring book', 'music cd', 'vinyl record', 'stuffed animal', 'plush', 'remote control car', 'rc car', 'craft kit', 'play doh', 'play-doh', 'hot wheels', 'barbie', 'nerf', 'fisher price', 'hasbro', 'mattel', 'nintendo switch', 'playstation', 'xbox', 'kindle book', 'comic book', 'trading cards', 'pokemon cards', 'party game', 'musical instrument', 'guitar', 'keyboard piano', 'craft supplies'],
     } },
-    { id: 'uncategorized', label: 'Needs a category', color: '#b6b3aa', terms: { strong: [], words: [] } },
+    { id: 'uncategorized', label: BUDGET_CATEGORY_LABELS['uncategorized'], color: '#b6b3aa', terms: { strong: [], words: [] } },
   ];
 
   const BY_ID = new Map(CATEGORIES.map((category) => [category.id, category]));

@@ -456,8 +456,16 @@
       // even long after the old 24h chrome.storage cache would have
       // expired.
       let storedInvoice = null;
+      let owner = app.accountKey;
+      const forExport = invoice => {
+        if (!options.categoryScopes || !invoice?.items) return invoice;
+        return { ...invoice, items: invoice.items.map(item => ({
+          ...item, budgetCategory: assignedBudgetCategory(options.categoryScopes, providerId, owner, item),
+        })) };
+      };
       try {
         const record = await OrderDb.getOrder(orderNumber, providerId);
+        if (record) owner = record.accountKey;
         storedInvoice = (record && record.invoice) || null;
       } catch (error) {
         console.warn(`Order DB unavailable for fast-path lookup of #${orderNumber}:`, error);
@@ -465,7 +473,7 @@
 
       if (storedInvoice && isValidInvoiceData(storedInvoice, orderNumber, providerId)) {
         view.updateOrderCacheStatus(orderNumber);
-        return storedInvoice;
+        return forExport(storedInvoice);
       }
 
       // Fast invoice: when the user turned on fast collection, pull this order's
@@ -492,15 +500,15 @@
             if (!isUsableInvoiceData(storedInvoice, orderNumber)) throw error;
             view.updateOrderCacheStatus(orderNumber);
             if (Number(storedInvoice.walmartExtractionVersion || 0) >= requiredExtractionVersion(providerId)) {
-              return storedInvoice;
+              return forExport(storedInvoice);
             }
-            return {
+            return forExport({
               ...storedInvoice,
               extractionWarnings: [
                 ...(Array.isArray(storedInvoice.extractionWarnings) ? storedInvoice.extractionWarnings : []),
                 'Walmart could not refresh this saved invoice, so older saved data was exported',
               ],
-            };
+            });
           }
         }
       }
@@ -512,7 +520,7 @@
         console.warn('Could not cache the downloaded invoice.');
       }
       view.updateOrderCacheStatus(orderNumber);
-      return data;
+      return forExport(data);
     };
 
     const cleanup = async () => {
@@ -856,6 +864,12 @@
       // One snapshot governs the whole run — mid-run option changes apply
       // to the NEXT run, never to files already queued in this one.
       const exportOptions = snapshotExportOptions();
+      let categoryScopes;
+      if (['csv', 'xlsx'].includes(exportOptions.format)) {
+        const key = CONSTANTS.STORAGE_KEYS.CATEGORY_ASSIGNMENTS;
+        const stored = await new Promise(resolve => chrome.storage.local.get(key, resolve));
+        if (stored?.[key] && Object.keys(stored[key]).length) categoryScopes = stored[key];
+      }
       const formatLabel = formatDisplayName(exportOptions.format);
       const onProgress = (current, total, orderNumber, actionText) => {
         view.updateDownloadProgress(current, total, `${actionText} ${current} / ${total} (#${orderNumber})`);
@@ -867,7 +881,7 @@
           const { failedOrders, cancelled, challenged } = await runDownloadQueue({
             selectedOrders,
             actionText: CONSTANTS.TEXT.COLLECTING,
-            options: { timeoutMs: app.orderTimeoutMs, stabilizeDelayMs: app.orderSettleMs },
+            options: { categoryScopes, timeoutMs: app.orderTimeoutMs, stabilizeDelayMs: app.orderSettleMs },
             errorPrefix: "Failed to collect data for order",
             onOrder: async (orderNumber, options) => {
               const data = await OrderDataFetcher.fetchOrderData(orderNumber, options);
@@ -922,7 +936,7 @@
           const { failedOrders, cancelled, challenged } = await runDownloadQueue({
             selectedOrders,
             actionText: CONSTANTS.TEXT.DOWNLOADING,
-            options: { timeoutMs: app.orderTimeoutMs, stabilizeDelayMs: app.orderSettleMs },
+            options: { categoryScopes, timeoutMs: app.orderTimeoutMs, stabilizeDelayMs: app.orderSettleMs },
             errorPrefix: "Error downloading order",
             onOrder: async (orderNumber, options) => {
               const data = await OrderDataFetcher.fetchOrderData(orderNumber, options);

@@ -32,7 +32,7 @@ const LEGACY_MULTI_ORDER_HEADERS = [
   'Seller(s)', 'Fulfillment', 'Delivered Date', 'Payment Split',
   'Refund', 'Donations', 'Receipt Barcode', 'Order Type',
   'Promo Code Amount', '3 Hours or Less Fee', 'Returned 3 Hours or Less Fee',
-  'Other Adjustments', 'Other Adjustments Amount',
+  'Other Adjustments', 'Other Adjustments Amount', 'Walmart Item ID', 'Budget Category',
 ];
 
 function loadExtractedOrder() {
@@ -117,6 +117,7 @@ test('legacy: convertMultipleOrdersToXlsxLegacy is a SINGLE "Walmart Orders" she
     'Walmart.com; Acme Marketplace LLC', 'DELIVERY, SHIPPING', 'Jul 02, 2026',
     'VISA ending in 1234: $20.00; GIFTCARD Gift Card: $6.84',
     3.98, 1, { text: 'Barcode', hyperlink: 'https://receipts-query.edge.walmart.com/barcode?data=sanitized' }, 'GLASS', '', '', '', '', '',
+  '10450114', '',
   ]);
 
   // Order-level fields (address, payment, subtotal...) repeat unchanged on
@@ -167,15 +168,17 @@ test('legacy: convertToXlsxLegacy (single mode) reuses the current Order Invoice
   assert.deepEqual(workbook.worksheets.map((w) => w.name), ['Order Invoice']);
   const sheet = workbook.worksheets[0];
   assert.deepEqual(sheet.getRow(1).values.slice(1), [
-    'Product Name', 'Quantity', 'Price', 'Delivery Status', 'Product Link',
+    'Product Name', 'Quantity', 'Price', 'Delivery Status', 'Product Link', 'Walmart Item ID', 'Budget Category',
   ]);
   assert.deepEqual(sheet.getRow(2).values.slice(1), [
     'Great Value Milk 1 Gallon', 2, 7.96, 'Delivered',
     { text: 'Great Value Milk 1 Gallon', hyperlink: 'https://www.walmart.com/ip/10450114' },
+  '10450114', '',
   ]);
   assert.deepEqual(sheet.getRow(4).values.slice(1), [
     '=HYPERLINK Product "Deal", 2-pack', 1, 11.12, 'Canceled',
     { text: '=HYPERLINK Product "Deal", 2-pack', hyperlink: 'https://www.walmart.com/ip/998877' },
+  '998877', '',
   ]);
 });
 
@@ -189,7 +192,7 @@ test('legacy: configureMultipleOrdersColumnsLegacy appends an optional Thumbnail
   const withThumbnails = {};
   sandbox.configureMultipleOrdersColumnsLegacy(withThumbnails, { includeThumbnails: true });
   assert.equal(withThumbnails.columns.length, LEGACY_MULTI_ORDER_HEADERS.length + 1, 'legacy columns plus optional Thumbnail');
-  assert.equal(withThumbnails.columns[LEGACY_MULTI_ORDER_HEADERS.length].header, 'Thumbnail');
+  assert.equal(withThumbnails.columns[LEGACY_MULTI_ORDER_HEADERS.length - 2].header, 'Thumbnail');
 
   const withoutThumbnails = {};
   sandbox.configureMultipleOrdersColumnsLegacy(withoutThumbnails, { includeThumbnails: false });
