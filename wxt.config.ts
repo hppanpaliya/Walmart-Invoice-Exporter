@@ -45,7 +45,7 @@ export default defineConfig({
   // Keep the AMO sources zip to actual build inputs — the store media kit
   // (4K video, screenshots) and the website are not needed to rebuild.
   zip: {
-    excludeSources: ['store-assets/**', '_site/**', 'site/**', 'docs/**'],
+    excludeSources: ['store-assets/**', '_site/**', 'site/**', 'docs/**', 'output/**', '.private-captures/**'],
   },
 
   manifest: ({ browser }) => ({
