@@ -45,7 +45,7 @@ bash store-assets/scripts/generate-store-assets.sh        # listing screenshots 
 **Data safety**
 - Only three things fail an order: a missing or wrong order number, no usable
   item lines (unless `noChargedItems` is set), or no order total. See
-  `invoiceProblems` in `public/sidepanel.download.js`.
+  `invoiceProblems` in `public/utils.js`.
 - Everything else is optional. Read it best effort, leave it off when Walmart
   does not send it, and never let it throw. `extractItemExtras` and
   `extractOrderExtras` in `walmart-us.js` are the pattern.

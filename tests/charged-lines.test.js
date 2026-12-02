@@ -242,6 +242,7 @@ test('a normal order never carries the no-charged-items marker', () => {
 test('Canada marks a fully canceled order as having no charged items without a missing-items warning', () => {
   const nextData = orderNodeWithCategories();
   const order = nextData.props.pageProps.initialData.data.order;
+  order.priceDetails = { grandTotal: money(0) };
   const excluded = item(7, 'Never charged', 1, 12);
   order.groups_2101 = [{ categories: [{ type: 'CANCELED', items: [excluded] }], items: [excluded] }];
   order.items = [excluded];
@@ -346,7 +347,7 @@ test('order-level details: status, late delivery, store and return window', () =
   assert.equal(mixed.storeName, 'Springfield Supercenter');
   assert.equal(mixed.returnWindow, 'Return eligible until Sun, Jan 10');
 
-  const allCanceled = loadSandbox({ nextData: orderNodeWith([canceled]) }).extractOrderDataFromNextData();
+  const allCanceled = loadSandbox({ nextData: orderNodeWith([canceled], { priceDetails: { grandTotal: money(0) } }) }).extractOrderDataFromNextData();
   assert.equal(allCanceled.orderStatus, 'Canceled');
   assert.equal(allCanceled.noChargedItems, true);
   assert.equal(allCanceled.wasDelayed, undefined, 'a canceled group is not a late delivery');

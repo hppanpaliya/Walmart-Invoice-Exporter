@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const Excel = require('exceljs');
 const fs = require('node:fs');
 const JSZip = require('jszip');
-const { launch, clickAndCollectDownloads } = require('./helpers/harness');
+const { launch, renderOrderList, clickAndCollectDownloads } = require('./helpers/harness');
 
 test('date-scoped exports preserve business markings and separate order-level amounts', async () => {
   const { context, panel, extensionId, close } = await launch();
@@ -25,6 +25,8 @@ test('date-scoped exports preserve business markings and separate order-level am
       await chrome.storage.local.set({ wieCategoryAssignmentsV1: { 'WALMART_US::all-accounts': { 'id:00091': 'office-school' } } });
     });
     const page = await context.newPage();
+    let zipRequests = 0;
+    page.on('request', request => { if (/\/chunks\/jszip[^/]*\.js$/.test(request.url())) zipRequests++; });
     await page.goto(`chrome-extension://${extensionId}/dashboard.html#/exports`);
     await page.locator('[data-nav="exports"]').click();
     await page.selectOption('#reportPeriod', '2026-01');
@@ -44,11 +46,19 @@ test('date-scoped exports preserve business markings and separate order-level am
     assert.match(contents, /42,Visa,-40,\$60.00,/);
     assert.doesNotMatch(contents, /43,Visa/);
     assert.match(contents, /44,Visa,,\$60.00,Amount unavailable/);
+    assert.equal(zipRequests, 0, 'the dashboard, Excel and CSV do not load the ZIP writer');
     const [archive] = await clickAndCollectDownloads(page, '#receiptArchive', 1);
+    assert.equal(zipRequests, 1, 'the ZIP writer is fetched on demand');
     assert.equal(archive.name, 'Walmart_Receipts_2026-01.zip');
     const zip = await JSZip.loadAsync(fs.readFileSync(archive.path));
     assert.deepEqual(Object.keys(zip.files).sort(), ['Order_42.pdf', 'Order_44.pdf']);
     for (const name of Object.keys(zip.files)) assert.match(await zip.file(name).async('string'), /^%PDF/);
+    await renderOrderList(panel, { orderNumbers: ['42'], additionalFields: {} });
+    await panel.check('input[value="42"]');
+    const [normal] = await clickAndCollectDownloads(panel, '#singleFileDownload', 1);
+    const standard = new Excel.Workbook();
+    await standard.xlsx.readFile(normal.path);
+    assert.deepEqual(standard.getWorksheet('Items').getRow(2).values.slice(-2), ['00091', 'Office & school']);
     await page.reload();
     await page.locator('[data-nav="exports"]').click();
     await page.selectOption('#expenseOrder', '42');

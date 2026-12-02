@@ -724,7 +724,6 @@ function walmartDepartmentId(categoryPathId) {
   return parts[0] === '0' ? (parts[1] || '') : parts[0];
 }
 
-/** The department name for a category path, or '' when it is not known. */
 const BUDGET_CATEGORY_LABELS = {
   'groceries': 'Groceries',
   'household': 'Household',
@@ -756,16 +755,72 @@ const ITEM_EXPORT_COLUMNS = [
   { header: 'Budget Category', key: 'budgetCategory', width: 24 },
 ];
 
+function hasUsableOrderItems(data) {
+  if (!Array.isArray(data?.items) || data.items.length === 0) {
+    return false;
+  }
+
+  return data.items.some((item) => {
+    const productName = String(item?.productName || "").trim();
+    const quantity = String(item?.quantity ?? "").trim();
+    const price = String(item?.price ?? "").trim();
+    return Boolean(productName) && (Boolean(quantity) || Boolean(price));
+  });
+}
+
+// A truthy scrape can still be an unhydrated page or a different order.
+// Use the same minimum requirements for live, cached and stale invoices
+// so an incomplete result cannot be persisted or exported as a success.
+function invoiceProblems(data, orderNumber) {
+  if (!data || typeof data !== "object") {
+    return ["no invoice data"];
+  }
+  const problems = [];
+  const normalizedOrderNumber = String(data.orderNumber || "").replace(/[^\d]/g, "");
+  const expectedOrderNumber = String(orderNumber).replace(/[^\d]/g, "");
+  if (!normalizedOrderNumber || normalizedOrderNumber !== expectedOrderNumber) {
+    problems.push("missing or mismatched order number");
+  }
+  // A fully canceled order legitimately has no charged lines.
+  const nothingCharged = data.noChargedItems === true && parseOptionalNumericValue(data.orderTotal) === 0 && Array.isArray(data.items) && data.items.length === 0;
+  if (!nothingCharged && !hasUsableOrderItems(data)) problems.push("no usable items");
+  const orderTotal = String(data.orderTotal ?? "").trim();
+  const numericTotal = orderTotal.replace(/[^0-9.-]/g, "");
+  if (!/\d/.test(numericTotal) || !Number.isFinite(Number(numericTotal))) {
+    problems.push("missing or invalid order total");
+  }
+  return problems;
+}
+
+/** An empty category list alone cannot establish that a positive order was canceled. */
+function noChargedItemsFlag(items, order) {
+  if (!Array.isArray(items) || items.length || !items.fromChargedCategories) return {};
+  const price = order.priceDetails || {};
+  const total = parseOptionalNumericValue(price.grandTotalWithTips?.displayValue || price.grandTotal?.displayValue || price.orderTotal?.displayValue);
+  if (total !== null && total !== 0) return {};
+  const groups = order.groups_2101?.length ? order.groups_2101 : order.groups;
+  const uncharged = Array.isArray(groups) && groups.length > 0 && groups.every(group => {
+    if (/^CANCEL/i.test(group?.status?.statusType || '')) return true;
+    const categories = group?.categories?.length ? group.categories :
+      (Array.isArray(group?.subGroups) ? group.subGroups : []).flatMap(g => g?.categories || []);
+    return Array.isArray(categories) && categories.length > 0 &&
+      categories.every(c => /^(UNAVAILABLE|CANCEL)/i.test(c?.type || ''));
+  });
+  return uncharged ? { noChargedItems: true } : {};
+}
+
 /** An occurrence distinguishes identical lines; order changes do not relabel unrelated items. */
 function purchaseLines(invoice) {
   const counts = new Map();
-  return (invoice?.items || []).map(item => {
+  const lines = (invoice?.items || []).map(item => {
     const identity = JSON.stringify([item.usItemId || '', item.productName, String(item.quantity ?? ''),
       String(item.price ?? ''), item.fulfillment || '']);
     const index = counts.get(identity) || 0;
     counts.set(identity, index + 1);
-    return { item, key: identity + ':' + index };
+    return { item, identity, index };
   });
+  // If an identical duplicate disappears, its surviving sibling cannot inherit its marking.
+  return lines.map(({ item, identity, index }) => ({ item, key: identity + ':' + counts.get(identity) + ':' + index }));
 }
 
 function budgetNameKey(name) {
@@ -773,6 +828,7 @@ function budgetNameKey(name) {
     .toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
+/** The department name for a category path, or '' when it is not known. */
 function walmartDepartmentName(categoryPathId) {
   return WALMART_DEPARTMENTS[walmartDepartmentId(categoryPathId)] || '';
 }
@@ -2425,9 +2481,9 @@ const CONSTANTS = {
   ORDER_SCHEMA_VERSION: 3,
   // Bump when Walmart invoice extraction changes so saved v3 invoices are
   // re-fetched once instead of being exported forever through the DB fast path.
-  // 7: validate payment splits and compare item prices before refunds.
+  // 8: require cancellation evidence and preserve observed single-method amounts.
   WALMART_US_EXTRACTION_VERSION: 8,
-  // Canada 3: compare item prices before refunds.
+  // Canada 4: require cancellation evidence.
   WALMART_CA_EXTRACTION_VERSION: 4,
 
   // Export file formats

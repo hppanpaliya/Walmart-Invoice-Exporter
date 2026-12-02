@@ -185,11 +185,7 @@ const OrderDb = (() => {
     });
   }
 
-  /**
-   * @param {string} orderNumber
-   * @param {string} [provider] - provider partition (defaults to WALMART_US)
-   * @returns {Promise<Object|null>} one record
-   */
+  /** Persist one checkbox against the current invoice in the same transaction. */
   async function setBusinessLine(record, key, business) {
     return withStore('readwrite', async store => {
       const saved = await requestToPromise(store.get([record.provider, record.orderNumber]));
@@ -201,11 +197,17 @@ const OrderDb = (() => {
       else marked.delete(key);
       if (marked.size) saved.businessLines = [...marked];
       else delete saved.businessLines;
+      saved.updatedAt = Date.now();
       await requestToPromise(store.put(saved));
       return [...marked];
     });
   }
 
+  /**
+   * @param {string} orderNumber
+   * @param {string} [provider] - provider partition (defaults to WALMART_US)
+   * @returns {Promise<Object|null>} one record
+   */
   function getOrder(orderNumber, provider = DEFAULT_PROVIDER) {
     return withStore('readonly', (store) => requestToPromise(store.get([provider, orderNumber])));
   }
@@ -267,13 +269,7 @@ const OrderDb = (() => {
     });
   }
 
-  /**
-   * Delete every record belonging to ONE account (accountKey === null deletes
-   * the untagged legacy bucket). Leaves other accounts untouched — same
-   * clear + re-insert-survivors pattern as clearAll.
-   * @param {string|null} accountKey
-   * @returns {Promise<number>} how many records were removed
-   */
+  /** Serialize edits and deletion across open extension pages. */
   async function updateCategories(change) {
     const key = CONSTANTS.STORAGE_KEYS.CATEGORY_ASSIGNMENTS;
     const run = async () => {
@@ -290,36 +286,45 @@ const OrderDb = (() => {
     return globalThis.navigator?.locks ? navigator.locks.request(key, run) : run();
   }
 
+  /**
+   * Delete every record belonging to ONE account (accountKey === null deletes
+   * the untagged legacy bucket). Leaves other accounts untouched — same
+   * clear + re-insert-survivors pattern as clearAll.
+   * @param {string|null} accountKey
+   * @returns {Promise<number>} how many records were removed
+   */
   async function clearAccount(accountKey) {
     const target = accountKey || null;
-    const records = await withStore('readonly', store => requestToPromise(store.getAll()));
+    const { survivors, removed } = await withStore('readwrite', async store => {
+      const records = await requestToPromise(store.getAll());
+      const survivors = records.filter(record => (record.accountKey || null) !== target);
+      const removed = records.length - survivors.length;
+      if (removed) {
+        await requestToPromise(store.clear());
+        survivors.forEach(record => store.put(record));
+      }
+      return { survivors, removed };
+    });
     await updateCategories(scopes => {
       for (const scope of Object.keys(scopes)) {
         const [provider, account] = scope.split('::');
         if (account === accountSelectionValue(target)) delete scopes[scope];
         else if (account === 'all-accounts') {
-          const surviving = new Set();
-          const removed = new Set();
-          for (const record of records.filter(r => r.provider === provider)) {
-            const keys = (record.accountKey || null) === target ? removed : surviving;
+          // Shared choices can survive only while another saved account has that product.
+          const keys = new Set();
+          for (const record of survivors) {
+            if (record.provider !== provider) continue;
             for (const item of record.invoice?.items || []) {
               keys.add(budgetNameKey(item.productName));
               if (item.usItemId) keys.add('id:' + item.usItemId);
             }
           }
-          for (const key of removed) if (!surviving.has(key)) delete scopes[scope][key];
+          for (const key of Object.keys(scopes[scope])) if (!keys.has(key)) delete scopes[scope][key];
           if (!Object.keys(scopes[scope]).length) delete scopes[scope];
         }
       }
     });
-    return withStore('readwrite', async (store) => {
-      const all = (await requestToPromise(store.getAll())) || [];
-      const survivors = all.filter((record) => (record && (record.accountKey || null)) !== target);
-      if (survivors.length === all.length) return 0;
-      await requestToPromise(store.clear());
-      survivors.forEach((record) => store.put(record));
-      return all.length - survivors.length;
-    });
+    return removed;
   }
 
   /**

@@ -1827,25 +1827,6 @@ function extractItemsFromNextData(orderNode) {
   return items;
 }
 
-/**
- * A fully canceled order has a charged-categories tree with no charged lines.
- * Mark it, so an honest "nothing was charged" is not mistaken for a failed
- * read (which would be retried forever or reported as a site change).
- * @param {Array} items - result of extractItemsFromNextData
- * @returns {{noChargedItems?: true}}
- */
-function noChargedItemsFlag(items, order) {
-  const groups = order.groups_2101?.length ? order.groups_2101 : order.groups;
-  const explicitlyUncharged = Array.isArray(groups) && groups.length > 0 && groups.every(group => {
-    if (/^CANCEL/i.test(group?.status?.statusType || '')) return true;
-    const categories = group?.categories?.length ? group.categories : (Array.isArray(group?.subGroups) ? group.subGroups : []).flatMap(g => g?.categories || []);
-    return Array.isArray(categories) && categories.length > 0 && categories.every(c => /^(UNAVAILABLE|CANCEL)/i.test(c?.type || ''));
-  });
-  return explicitlyUncharged && Array.isArray(items) && items.length === 0 && items.fromChargedCategories === true
-    ? { noChargedItems: true }
-    : {};
-}
-
 function mergeOrderItems(domItems, nextDataItems) {
   const scrapedItems = Array.isArray(domItems) ? domItems : [];
   const payloadItems = Array.isArray(nextDataItems) ? nextDataItems : [];
@@ -2662,7 +2643,7 @@ function scrapeOrderData() {
     paymentMethodDetails,
     paymentMessages: paymentMessages.join('; '),
     items,
-    ...(nextDataOrder?.noChargedItems === true && items.length === 0 ? { noChargedItems: true } : {}),
+    ...(nextDataOrder?.noChargedItems === true && items.length === 0 && parseOptionalNumericValue(orderTotal) === 0 ? { noChargedItems: true } : {}),
     ...pickOrderExtras(nextDataOrder),
   };
 }

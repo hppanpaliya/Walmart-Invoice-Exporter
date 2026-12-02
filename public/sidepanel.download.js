@@ -49,43 +49,6 @@
     // items with $0.00 prices — they are re-fetched, never trusted.
     const MIN_ORDER_SCHEMA_VERSION = CONSTANTS.ORDER_SCHEMA_VERSION;
 
-    const hasUsableOrderItems = (data) => {
-      if (!Array.isArray(data?.items) || data.items.length === 0) {
-        return false;
-      }
-
-      return data.items.some((item) => {
-        const productName = String(item?.productName || "").trim();
-        const quantity = String(item?.quantity ?? "").trim();
-        const price = String(item?.price ?? "").trim();
-        return Boolean(productName) && (Boolean(quantity) || Boolean(price));
-      });
-    };
-
-    // A truthy scrape can still be an unhydrated page or a different order.
-    // Use the same minimum requirements for live, cached and stale invoices
-    // so an incomplete result cannot be persisted or exported as a success.
-    const invoiceProblems = (data, orderNumber) => {
-      if (!data || typeof data !== "object") {
-        return ["no invoice data"];
-      }
-      const problems = [];
-      const normalizedOrderNumber = String(data.orderNumber || "").replace(/[^\d]/g, "");
-      const expectedOrderNumber = String(orderNumber).replace(/[^\d]/g, "");
-      if (!normalizedOrderNumber || normalizedOrderNumber !== expectedOrderNumber) {
-        problems.push("missing or mismatched order number");
-      }
-      // A fully canceled order legitimately has no charged lines.
-      const nothingCharged = data.noChargedItems === true && parseOptionalNumericValue(data.orderTotal) === 0 && Array.isArray(data.items) && data.items.length === 0;
-      if (!nothingCharged && !hasUsableOrderItems(data)) problems.push("no usable items");
-      const orderTotal = String(data.orderTotal ?? "").trim();
-      const numericTotal = orderTotal.replace(/[^0-9.-]/g, "");
-      if (!/\d/.test(numericTotal) || !Number.isFinite(Number(numericTotal))) {
-        problems.push("missing or invalid order total");
-      }
-      return problems;
-    };
-
     const isUsableInvoiceData = (data, orderNumber) => invoiceProblems(data, orderNumber).length === 0;
 
     const isValidInvoiceData = (data, orderNumber, providerId) => {

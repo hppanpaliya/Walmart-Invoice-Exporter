@@ -40,7 +40,7 @@
   function reconciliationRows(records, selected) {
     const rows = [];
     for (const record of records) {
-      const invoice = record.invoice;
+      const invoice = invoiceProblems(record.invoice, record.orderNumber).length ? null : record.invoice;
       const methods = withoutOtherTenderAliases(invoice?.paymentMethodDetails);
       const matches = methods.filter(method => tenderLabel(method).toLowerCase() === selected.toLowerCase());
       if (!matches.length && methods.length && methods.every(method => tenderLabel(method))) continue;
@@ -76,7 +76,9 @@
   let period = '';
   let selectedMethod = '';
   let busy = false;
+  let currentContext;
   function render(ctx) {
+    currentContext = ctx;
     const root = document.getElementById('viewExports');
     if (!root || busy) return;
     if (ctx.combined) {
@@ -89,7 +91,8 @@
     const periods = new Set();
     for (const { date } of dated) if (date) { periods.add(date.slice(0, 4)); periods.add(date.slice(0, 7)); }
     const inRange = dated.filter(({ date }) => (!from || date >= from) && (!until || (date && date <= until)));
-    const saved = inRange.filter(({ record }) => ctx.recordIsMeasured(record)).sort((a, b) => b.date.localeCompare(a.date)).map(x => x.record);
+    const usable = record => ctx.recordIsMeasured(record) && !invoiceProblems(record.invoice, record.orderNumber).length;
+    const saved = inRange.filter(({ record }) => usable(record)).sort((a, b) => b.date.localeCompare(a.date)).map(x => x.record);
     const record = saved.find(r => r.orderNumber === selectedOrder) || saved[0];
     selectedOrder = record?.orderNumber || '';
     const entries = purchaseLines(record?.invoice);
@@ -108,7 +111,8 @@
         `<option ${p === period ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label>
       <label>From <input id="reportFrom" type="date" value="${esc(from)}"></label>
       <label>Through <input id="reportUntil" type="date" value="${esc(until)}"></label></div>
-      <p>${saved.length} saved invoices in range. ${inRange.length - saved.length} summary-only orders. Fetch missing invoices in Orders.</p>
+      <p>${saved.length} saved invoices in range. ${inRange.length - saved.length} orders need full invoice details.</p>
+      ${inRange.length > saved.length ? '<button class="btn" id="fetchReportInvoices">Fetch missing invoices in range</button>' : ''}
       <button class="btn" id="receiptArchive"${disabled}>Download individual PDF receipts as ZIP</button></section>
       <section class="card"><h2>Reconcile a payment method</h2>
       <p>Observed charges are debits and credits are positive. Unknown amounts are blank and marked for review.</p>
@@ -140,11 +144,11 @@
       root.inert = true;
       try {
         await fn();
-        if (redraw) { busy = false; render(ctx); }
-        find('reportStatus').textContent = success;
+        if (redraw || currentContext !== ctx) { busy = false; render(currentContext); }
+        if (find('reportStatus')) find('reportStatus').textContent = success;
       } catch (e) {
-        busy = false; render(ctx);
-        find('reportStatus').textContent = e.message || 'Could not finish. Please try again.';
+        busy = false; render(currentContext);
+        if (find('reportStatus')) find('reportStatus').textContent = e.message || 'Could not finish. Please try again.';
       } finally { busy = false; root.inert = false; }
     };
     root.querySelectorAll('[data-line]').forEach(box => {
@@ -152,6 +156,12 @@
         record.businessLines = await OrderDb.setBusinessLine(record, entries[Number(box.dataset.line)].key, box.checked);
       }, 'Purchase choice saved.', true);
     });
+    const fetchMissing = find('fetchReportInvoices');
+    if (fetchMissing) fetchMissing.onclick = () => {
+      const orderNumbers = inRange.filter(({record}) => !usable(record)).map(({record}) => record.orderNumber);
+      ctx.sendToPanel('SAVE_TO_LIBRARY', { orderNumbers });
+      ctx.revealRail();
+    };
     find('receiptArchive').onclick = () => run(async () => {
       await loadScript('pdflite.js');
       if (!window.downloadReceiptZip) throw new Error('The ZIP writer is still loading. Please retry.');
