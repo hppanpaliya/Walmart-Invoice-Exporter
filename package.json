@@ -21,6 +21,7 @@
     "@tailwindcss/vite": "^4.3.3",
     "chart.js": "^4.5.1",
     "exceljs": "^4.4.0",
+    "jszip": "3.10.2",
     "lucide": "^1.48.0",
     "playwright": "^1.63.0",
     "tailwindcss": "^4.3.3",

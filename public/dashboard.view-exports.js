@@ -109,7 +109,7 @@
       <label>From <input id="reportFrom" type="date" value="${esc(from)}"></label>
       <label>Through <input id="reportUntil" type="date" value="${esc(until)}"></label></div>
       <p>${saved.length} saved invoices in range. ${inRange.length - saved.length} summary-only orders. Fetch missing invoices in Orders.</p>
-      <div id="reportDownloads" class="expense-controls"></div></section>
+      <button class="btn" id="receiptArchive"${disabled}>Download individual PDF receipts as ZIP</button></section>
       <section class="card"><h2>Reconcile a payment method</h2>
       <p>Observed charges are debits and credits are positive. Unknown amounts are blank and marked for review.</p>
       <div class="expense-controls"><label>Payment method <select id="reportTender" ${choices.length ? '' : 'disabled'}>${choices.map(name =>
@@ -152,6 +152,12 @@
         record.businessLines = await OrderDb.setBusinessLine(record, entries[Number(box.dataset.line)].key, box.checked);
       }, 'Purchase choice saved.', true);
     });
+    find('receiptArchive').onclick = () => run(async () => {
+      await loadScript('pdflite.js');
+      if (!window.downloadReceiptZip) throw new Error('The ZIP writer is still loading. Please retry.');
+      await window.downloadReceiptZip(saved.map(record => record.invoice),
+        'Walmart_Receipts_' + (period || [from, until].filter(Boolean).join('_') || 'all') + '.zip');
+    }, 'Receipt archive exported.');
     find('reportTender').onchange = e => { selectedMethod = e.target.value; };
     find('bankReport').onclick = () => run(async () => {
       const rows = reconciliationRows(inRange.map(x => x.record), selectedMethod);

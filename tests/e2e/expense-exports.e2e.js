@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const Excel = require('exceljs');
 const fs = require('node:fs');
+const JSZip = require('jszip');
 const { launch, clickAndCollectDownloads } = require('./helpers/harness');
 
 test('date-scoped exports preserve business markings and separate order-level amounts', async () => {
@@ -43,6 +44,11 @@ test('date-scoped exports preserve business markings and separate order-level am
     assert.match(contents, /42,Visa,-40,\$60.00,/);
     assert.doesNotMatch(contents, /43,Visa/);
     assert.match(contents, /44,Visa,,\$60.00,Amount unavailable/);
+    const [archive] = await clickAndCollectDownloads(page, '#receiptArchive', 1);
+    assert.equal(archive.name, 'Walmart_Receipts_2026-01.zip');
+    const zip = await JSZip.loadAsync(fs.readFileSync(archive.path));
+    assert.deepEqual(Object.keys(zip.files).sort(), ['Order_42.pdf', 'Order_44.pdf']);
+    for (const name of Object.keys(zip.files)) assert.match(await zip.file(name).async('string'), /^%PDF/);
     await page.reload();
     await page.locator('[data-nav="exports"]').click();
     await page.selectOption('#expenseOrder', '42');
