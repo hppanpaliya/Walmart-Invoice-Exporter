@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Excel = require('exceljs');
+const fs = require('node:fs');
 const { launch, clickAndCollectDownloads } = require('./helpers/harness');
 
 test('date-scoped exports preserve business markings and separate order-level amounts', async () => {
@@ -18,13 +19,15 @@ test('date-scoped exports preserve business markings and separate order-level am
       };
       await OrderDb.putInvoice('42', invoice);
       await OrderDb.putInvoice('43', { ...invoice, orderNumber: '43', orderDate: '2025-12-01' });
+      await OrderDb.putInvoice('44', { ...invoice, orderNumber: '44', orderDate: '2026-01-11',
+        paymentMethodDetails: [{ brand: 'Visa', amount: '$60.00', amountSource: 'order-total' }] });
       await chrome.storage.local.set({ wieCategoryAssignmentsV1: { 'WALMART_US::all-accounts': { 'id:00091': 'office-school' } } });
     });
     const page = await context.newPage();
     await page.goto(`chrome-extension://${extensionId}/dashboard.html#/exports`);
     await page.locator('[data-nav="exports"]').click();
     await page.selectOption('#reportPeriod', '2026-01');
-    assert.equal(await page.locator('#expenseOrder option').count(), 1);
+    assert.equal(await page.locator('#expenseOrder option').count(), 2);
     await page.locator('[data-line="0"]').check();
     await page.waitForFunction(() => !document.querySelector('#businessWorkbook').disabled);
     const [download] = await clickAndCollectDownloads(page, '#businessWorkbook', 1);
@@ -34,6 +37,12 @@ test('date-scoped exports preserve business markings and separate order-level am
     assert.equal(sheet.rowCount, 2);
     assert.deepEqual(sheet.getRow(2).values.slice(1, 8), ['42', '2026-01-12', 'Demo paper', 2.28, 4.56, '00091', 'Office & school']);
     assert.equal(book.getWorksheet('Order-level amounts').getRow(2).getCell(4).value, 2);
+    await page.selectOption('#reportTender', 'Visa');
+    const [csv] = await clickAndCollectDownloads(page, '#bankReport', 1);
+    const contents = fs.readFileSync(csv.path, 'utf8');
+    assert.match(contents, /42,Visa,-40,\$60.00,/);
+    assert.doesNotMatch(contents, /43,Visa/);
+    assert.match(contents, /44,Visa,,\$60.00,Amount unavailable/);
     await page.reload();
     await page.locator('[data-nav="exports"]').click();
     await page.selectOption('#expenseOrder', '42');

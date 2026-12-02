@@ -2362,7 +2362,9 @@ function inferSingleTenderAmount(paymentMethodDetails, orderTotal) {
   // Charge history can include partial authorizations and later adjustments.
   // The invoice total is the authoritative allocation when only one tender is
   // listed, regardless of the payment brand.
-  return [{ ...details[0], amount: formatPaymentAmountCents(cents), amountSource: 'order-total' }];
+  const observed = parsePaymentAmountCents(details[0].amount);
+  return [{ ...details[0], ...(observed !== null ? { observedAmount: formatPaymentAmountCents(observed) } : {}),
+    amount: formatPaymentAmountCents(cents), amountSource: 'order-total' }];
 }
 
 function scrapeOrderData() {

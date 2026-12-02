@@ -33,6 +33,29 @@
     await downloadWorkbook(book, 'Walmart_Business_Expenses.xlsx');
   }
 
+  function tenderLabel(method) {
+    return formatPaymentMethodDetails({ paymentMethodDetails: [method] });
+  }
+
+  function reconciliationRows(records, selected) {
+    const rows = [];
+    for (const record of records) {
+      const invoice = record.invoice;
+      const methods = withoutOtherTenderAliases(invoice?.paymentMethodDetails);
+      const matches = methods.filter(method => tenderLabel(method).toLowerCase() === selected.toLowerCase());
+      if (!matches.length && methods.length && methods.every(method => tenderLabel(method))) continue;
+      const method = matches.length === 1 ? matches[0] : null;
+      const raw = method?.observedAmount ?? (method?.amountSource?.startsWith('order-total') ? '' : method?.amount);
+      const amount = /^-?\$?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(String(raw ?? '').trim())
+        ? parseOptionalNumericValue(raw) : null;
+      const reason = !invoice ? 'Fetch invoice' : matches.length > 1 ? 'Ambiguous payment method' :
+        !matches.length ? 'Payment methods unavailable' : amount === null ? 'Amount unavailable' : '';
+      rows.push([dashboardRecordDate(record) || '', record.orderNumber, selected, amount === null ? '' : -amount,
+        invoice?.orderTotal ?? '', reason]);
+    }
+    return rows;
+  }
+
   const scripts = new Map();
   function loadScript(file) {
     if (!scripts.has(file)) {
@@ -51,6 +74,7 @@
   let from = '';
   let until = '';
   let period = '';
+  let selectedMethod = '';
   let busy = false;
   function render(ctx) {
     const root = document.getElementById('viewExports');
@@ -71,6 +95,13 @@
     const entries = purchaseLines(record?.invoice);
     const marked = new Set(record?.businessLines || []);
     const selectedCount = saved.reduce((n, r) => n + (r.businessLines?.length || 0), 0);
+    const methodNames = new Map();
+    for (const r of saved) for (const method of withoutOtherTenderAliases(r.invoice?.paymentMethodDetails)) {
+      const name = tenderLabel(method);
+      if (name) methodNames.set(name.toLowerCase(), name);
+    }
+    const choices = [...methodNames.values()].sort((a, b) => a.localeCompare(b));
+    if (!choices.includes(selectedMethod)) selectedMethod = choices[0] || '';
     const disabled = saved.length ? '' : ' disabled';
     root.innerHTML = `<section class="card"><h2>Export saved invoices</h2>
       <div class="expense-controls"><label>Period <select id="reportPeriod"><option value="">All dates or custom</option>${[...periods].sort().reverse().map(p =>
@@ -79,6 +110,11 @@
       <label>Through <input id="reportUntil" type="date" value="${esc(until)}"></label></div>
       <p>${saved.length} saved invoices in range. ${inRange.length - saved.length} summary-only orders. Fetch missing invoices in Orders.</p>
       <div id="reportDownloads" class="expense-controls"></div></section>
+      <section class="card"><h2>Reconcile a payment method</h2>
+      <p>Observed charges are debits and credits are positive. Unknown amounts are blank and marked for review.</p>
+      <div class="expense-controls"><label>Payment method <select id="reportTender" ${choices.length ? '' : 'disabled'}>${choices.map(name =>
+        `<option ${selectedMethod === name ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select></label>
+      <button class="btn" id="bankReport" ${choices.length ? '' : 'disabled'}>Download reconciliation CSV</button></div></section>
       <section class="card"><h2>Business expenses</h2>
       <label>Order <select id="expenseOrder"${disabled}>${saved.map(r => `<option value="${esc(r.orderNumber)}" ${r === record ? 'selected' : ''}>${esc(dashboardRecordDate(r) || '')} · ${esc(r.orderNumber)}</option>`).join('')}</select></label>
       <p>Check business purchases. Unchecked lines are personal. The workbook lists tax and fees separately for each order.</p>
@@ -116,6 +152,12 @@
         record.businessLines = await OrderDb.setBusinessLine(record, entries[Number(box.dataset.line)].key, box.checked);
       }, 'Purchase choice saved.', true);
     });
+    find('reportTender').onchange = e => { selectedMethod = e.target.value; };
+    find('bankReport').onclick = () => run(async () => {
+      const rows = reconciliationRows(inRange.map(x => x.record), selectedMethod);
+      downloadTextFile(buildCsvContent(['Order Date', 'Order Number', 'Payment Method', 'Bank Amount',
+        'Invoice Total', 'Review'], rows), 'Walmart_Payment_Reconciliation.csv', 'text/csv');
+    }, 'Reconciliation CSV exported.');
     find('businessWorkbook').onclick = () => run(async () => {
       await loadScript('exceljs.bare.min.js');
       const key = CONSTANTS.STORAGE_KEYS.CATEGORY_ASSIGNMENTS;
