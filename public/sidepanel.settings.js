@@ -342,7 +342,7 @@
   function dataSectionHtml(stats, accounts, currentAccountKey, maps) {
     const line =
       stats.orders === 0
-        ? "No orders saved on this device yet."
+        ? (stats.hasCategories ? "Saved category choices remain on this device." : "No orders saved on this device yet.")
         : `${stats.orders} order${stats.orders === 1 ? "" : "s"} saved · ${stats.invoices} with full invoice`;
     return `
       <div class="settings-section">
@@ -350,7 +350,7 @@
         <p class="settings-stats-line" id="settingsStatsLine">${escapeHtml(line)}</p>
         ${accountsHtml(accounts, currentAccountKey, maps)}
         <div class="settings-actions">
-          <button type="button" id="deleteAllDataButton" class="btn btn-danger" ${stats.orders === 0 ? "disabled" : ""}>
+          <button type="button" id="deleteAllDataButton" class="btn btn-danger" ${stats.orders === 0 && !stats.hasCategories ? "disabled" : ""}>
             ${renderIcon("TRASH")}
             <span class="btn-text">Delete all saved data</span>
           </button>
@@ -405,7 +405,7 @@
       title: "Delete all saved data",
       bodyHtml:
         "Removes all saved orders, invoices, and dashboard data from this device. Exports, the dashboard, and collection start over. This can't be undone.",
-      confirmLabel: `Delete ${count} order${count === 1 ? "" : "s"}`,
+      confirmLabel: count ? `Delete ${count} order${count === 1 ? "" : "s"}` : "Delete saved category choices",
       confirmVariant: "danger",
       cancelLabel: "Cancel",
       onConfirm: deleteAllSavedData,
@@ -813,6 +813,7 @@
       "includeThumbnails",
       CONSTANTS.STORAGE_KEYS.LEGACY_EXCEL,
       ...CONSTANTS.TIMING_SETTINGS.map((spec) => spec.key),
+      CONSTANTS.STORAGE_KEYS.CATEGORY_ASSIGNMENTS,
       "dataRetentionEnabled",
       "dataRetentionDays",
       CONSTANTS.STORAGE_KEYS.MCP_BRIDGE_ENABLED,
@@ -862,6 +863,7 @@
       (acc, a) => ({ orders: acc.orders + a.orderCount, invoices: acc.invoices + a.invoiceCount }),
       { orders: 0, invoices: 0 }
     );
+    stats.hasCategories = Object.keys(stored[CONSTANTS.STORAGE_KEYS.CATEGORY_ASSIGNMENTS] || {}).length > 0;
     const currentAccountKey = (state.app && state.app.accountKey) || null;
     // Friendly names/ordinals for the per-account list — shared with the switcher.
     const accountMaps = await new Promise((resolve) => {
