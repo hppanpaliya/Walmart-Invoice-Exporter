@@ -2,7 +2,7 @@
 
 A Chrome extension that turns your Walmart order history into a private spending dashboard and clean export files — Excel, CSV, JSON, PDF, or printable receipts. Version 8.0 brings a full-app dashboard with expandable inline invoices and interactive charts, fast request-based collection, Walmart's own order filters as collection options, multi-account support, and a complete visual redesign in light and dark.
 
-<img src="./store-assets/screenshots/01-hero-dashboard-1280x800.png" alt="Spending dashboard with monthly chart, stat cards, and orders table" width="640">
+<img src="./store-assets/screenshots/01-workbook-1280x800.png" alt="Excel export with one row per order and a separate Items sheet" width="640">
 
 More screenshots live in [store-assets/screenshots/](./store-assets/screenshots/): the [inline invoice drill-down](./store-assets/screenshots/02-invoice-drilldown-1280x800.png), [export formats](./store-assets/screenshots/03-export-formats-1280x800.png), [month drill-down in dark mode](./store-assets/screenshots/04-month-drilldown-dark-1280x800.png), and the [privacy view](./store-assets/screenshots/05-privacy-1280x800.png).
 

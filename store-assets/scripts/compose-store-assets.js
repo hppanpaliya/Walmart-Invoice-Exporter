@@ -127,11 +127,8 @@ const marqueeHtml = `<!doctype html><html><head><meta charset="utf-8"><style>${B
 
 const SPECS = [
   {
-    out: path.join(OUT_SHOTS, '01-hero-dashboard-1280x800.png'), w: 1280, h: 800,
-    html: heroHtml('bg-light',
-      'Your entire Walmart order history,<br>exported <span class="accent">and understood</span>',
-      'One click collects every order. Export to Excel — or explore the built-in spending dashboard.',
-      img('dash-light.png')),
+    out: path.join(OUT_SHOTS, '01-workbook-1280x800.png'), w: 1280, h: 800,
+    workbook: true,
   },
   {
     out: path.join(OUT_SHOTS, '02-invoice-drilldown-1280x800.png'), w: 1280, h: 800,
@@ -175,6 +172,8 @@ const SPECS = [
   const browser = await chromium.launch();
   const page = await browser.newPage();
   for (const spec of SPECS) {
+    if (process.argv.includes('--workbook-only') && !spec.workbook) continue;
+    if (spec.workbook) spec.html = await require('./workbook-preview')(BASE_CSS);
     const file = path.join(WORK, path.basename(spec.out, '.png') + '.html');
     fs.writeFileSync(file, spec.html);
     await page.setViewportSize({ width: spec.w, height: spec.h });

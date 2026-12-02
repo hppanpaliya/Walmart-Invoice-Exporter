@@ -12,7 +12,7 @@ no real orders, accounts, or names anywhere.
 |---|---|---|
 | `video/tour-4k.mp4` | Narrated tour (4K upload master) | Upload to YouTube → paste URL in Store listing → Video |
 | `video/tour-1080p.mp4` | Same cut, 1080p preview/embed copy | Local preview (`preview.html`) |
-| `screenshots/01-hero-dashboard-1280x800.png` | Dashboard + embedded panel, light | Store listing → Screenshots (slot 1) |
+| `screenshots/01-workbook-1280x800.png` | Exported Orders workbook with the Items tab | Store listing → Screenshots (slot 1) |
 | `screenshots/02-invoice-drilldown-1280x800.png` | Orders view, expanded inline invoice | Screenshots (slot 2) |
 | `screenshots/03-export-formats-1280x800.png` | Panel with formats pitch | Screenshots (slot 3) |
 | `screenshots/04-month-drilldown-dark-1280x800.png` | Month rescope, dark mode | Screenshots (slot 4) |
